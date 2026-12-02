@@ -7,18 +7,14 @@ import {
   ClipboardCheck,
   GraduationCap,
   Home,
-  LayoutDashboard,
   LogOut,
   Menu,
   MessageSquareText,
   Search,
   Settings,
-  Newspaper,
-  UserCog,
-  HeartHandshake,
   Landmark,
   MoreHorizontal,
-  RadioTower,
+  School,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -63,16 +59,11 @@ const navigation: Record<ShellKind, NavItem[]> = {
     { label: "ملفي", href: "/teacher/professional", icon: ClipboardCheck },
   ],
   admin: [
-    { label: "الرئيسية", href: "/admin", icon: LayoutDashboard },
-    { label: "الأساتذة", href: "/admin/teachers", icon: UserCog },
-    { label: "الطلاب", href: "/admin/students", icon: GraduationCap },
-    { label: "الأقسام", href: "/admin/classes", icon: UsersRound },
-    { label: "الوالدان", href: "/admin/parents", icon: HeartHandshake },
-    { label: "المالية", href: "/admin/finance", icon: Landmark },
-    { label: "التواصل", href: "/admin/communications", icon: MessageSquareText },
-    { label: "المتابعة", href: "/admin/monitoring", icon: RadioTower },
-    { label: "إدارة الموقع", href: "/admin/site", icon: Newspaper },
-    { label: "الإعدادات", href: "/admin/settings", icon: Settings },
+    { label: "Élèves", href: "/admin/students", icon: GraduationCap },
+    { label: "Professeurs", href: "/admin/teachers", icon: UsersRound },
+    { label: "Classes", href: "/admin/classes", icon: School },
+    { label: "Comptabilité", href: "/admin/finance", icon: Landmark },
+    { label: "Paramètres", href: "/admin/settings", icon: Settings },
   ],
 };
 
@@ -168,6 +159,22 @@ export function AppShell({ kind, children }: { kind: ShellKind; children: ReactN
     router.refresh();
   }
 
+  if (kind === "admin") {
+    return (
+      <ToastProvider><OfflineProvider>
+        <div className="app-shell app-shell--admin-admin2027" lang="fr" dir="ltr">
+          <nav className="admin-float-nav" aria-label="Navigation principale de l'administration">
+            {items.map((item) => <AdminNavLink key={item.href} item={item} active={isAdminActivePath(pathname, item.href)} />)}
+            <button className="admin-float-nav__signout" type="button" title="Déconnexion" aria-label="Déconnexion" disabled={signingOut} onClick={() => void signOut()}>
+              <LogOut aria-hidden="true" size={20} />
+            </button>
+          </nav>
+          <main className="admin-float-content" id="main-content">{children}</main>
+        </div>
+      </OfflineProvider></ToastProvider>
+    );
+  }
+
   return (
     <ToastProvider><OfflineProvider>
       <StudentLocaleProvider locale={studentLocale}><div className={cn("app-shell", `app-shell--${kind}`, !navigationOpen && "is-navigation-collapsed")} data-student-stage={kind === "student" ? studentStage : undefined} lang="ar" dir="rtl">
@@ -221,6 +228,15 @@ export function AppShell({ kind, children }: { kind: ShellKind; children: ReactN
   );
 }
 
+function AdminNavLink({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link className={cn("admin-float-nav__link", active && "is-active")} href={item.href} prefetch={false} aria-label={item.label} aria-current={active ? "page" : undefined} title={item.label}>
+      <Icon aria-hidden="true" size={20} strokeWidth={active ? 2.35 : 1.8} />
+    </Link>
+  );
+}
+
 function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean; onNavigate?: () => void }) {
   const Icon = item.icon;
   return (
@@ -235,4 +251,9 @@ function isActivePath(pathname: string, href: string): boolean {
   const base = href.split("#")[0] ?? href;
   if (base === "/student" || base === "/family" || base === "/teacher" || base === "/admin") return pathname === base;
   return pathname === base || pathname.startsWith(`${base}/`);
+}
+
+function isAdminActivePath(pathname: string, href: string): boolean {
+  if (href === "/admin/settings") return pathname.startsWith("/admin/settings") || ["/admin/communications", "/admin/parents", "/admin/monitoring", "/admin/site", "/admin/governance", "/admin/system", "/admin/operations", "/admin/resources", "/admin/workforce", "/admin/people"].some((path) => pathname.startsWith(path));
+  return pathname === href || pathname.startsWith(`${href}/`);
 }

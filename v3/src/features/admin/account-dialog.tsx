@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { Button, Dialog, useToast } from "@/components/ui";
 import { buildCanonicalLoginAlias } from "@/features/identity/domain/legacy-login";
-import { ACCOUNT_PASSWORD_MIN_LENGTH, accountPasswordRequirementAr } from "@/features/identity/domain/password-policy";
+import { ACCOUNT_PASSWORD_MIN_LENGTH } from "@/features/identity/domain/password-policy";
 import type { DatabaseAppRole } from "@/types/database";
 import type { AdminCommandData } from "./models";
 
@@ -117,15 +117,15 @@ export function AccountDialog({
         message?: string;
       } | null;
       if (!response.ok || !result?.userId) {
-        showToast({ title: result?.message ?? "تعذر إنشاء الحساب", tone: "info" });
+        showToast({ title: result?.message ?? "Impossible de créer le compte", tone: "info" });
         return;
       }
-      showToast({ title: "تم إنشاء الحساب والملف", tone: "success" });
+      showToast({ title: "Compte et dossier créés", tone: "success" });
       setOpen(false);
       setForm({ firstName: "", lastName: "", login: "", temporaryPassword: "", gender: "unspecified", monthlyAmount: "0", classIds: "", classId: "", teacherId: "", ageCategory: "" });
       router.refresh();
     } catch {
-      showToast({ title: "تعذر الاتصال بالخدمة. حاول مرة أخرى.", tone: "info" });
+      showToast({ title: "Connexion au service impossible. Réessayez.", tone: "info" });
     } finally {
       setBusy(false);
     }
@@ -135,39 +135,39 @@ export function AccountDialog({
       trigger={
         <Button>
           <UserPlus size={18} />
-          {role === "teacher" ? "إضافة أستاذ" : "إضافة طالب"}
+          {role === "teacher" ? "Ajouter un professeur" : "Ajouter un élève"}
         </Button>
       }
-      title={role === "teacher" ? "إضافة أستاذ" : "إضافة طالب"}
-      description="الهوية والملف وحساب الدخول في مسار واحد."
+      title={role === "teacher" ? "Ajouter un professeur" : "Ajouter un élève"}
+      description="Identité, dossier et compte de connexion dans un même parcours."
       open={open}
       onOpenChange={setOpen}
     >
       <div className="command-form">
         {!defaultRole ? (
           <label>
-            نوع الحساب
+            Type de compte
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as DatabaseAppRole)}
             >
-              <option value="student">طالب</option>
-              <option value="parent">ولي أمر</option>
-              <option value="teacher">أستاذ</option>
-              <option value="admin">موظف إداري</option>
+              <option value="student">Élève</option>
+              <option value="parent">Responsable légal</option>
+              <option value="teacher">Professeur</option>
+              <option value="admin">Personnel administratif</option>
             </select>
           </label>
         ) : null}
         <div className="form-pair">
           <label>
-            الاسم
+            Prénom
             <input
               value={form.firstName}
               onChange={(e) => setName("firstName", e.target.value)}
             />
           </label>
           <label>
-            النسب
+            Nom
             <input
               value={form.lastName}
               onChange={(e) => setName("lastName", e.target.value)}
@@ -177,20 +177,20 @@ export function AccountDialog({
         {role === "student" || role === "teacher" ? (
           <>
             <label>
-              الجنس
+              Genre
               <select
                 value={form.gender}
                 onChange={(e) => set("gender", e.target.value)}
               >
-                <option value="unspecified">غير محدد</option>
-                <option value="male">ذكر</option>
-                <option value="female">أنثى</option>
+                <option value="unspecified">Non renseigné</option>
+                <option value="male">Garçon</option>
+                <option value="female">Fille</option>
               </select>
             </label>
             <label>
               {role === "teacher"
-                ? "الأجر الشهري المتفق عليه"
-                : "الواجب الشهري المتفق عليه"}
+                ? "Rémunération mensuelle convenue"
+                : "Cotisation mensuelle convenue"}
               <input
                 type="number"
                 min="0"
@@ -205,7 +205,7 @@ export function AccountDialog({
           <>
             <div className="form-pair">
               <label>
-                الهاتف
+                Téléphone
                 <input
                   dir="ltr"
                   value={form.phone ?? ""}
@@ -213,7 +213,7 @@ export function AccountDialog({
                 />
               </label>
               <label>
-                البريد الإلكتروني
+                E-mail
                 <input
                   dir="ltr"
                   type="email"
@@ -223,7 +223,7 @@ export function AccountDialog({
               </label>
             </div>
             <fieldset className="admin-checks">
-              <legend>الأقسام المكلف بها</legend>
+              <legend>Classes attribuées</legend>
               {data?.classes.map((classRow) => {
                 const ids = form.classIds.split(",").filter(Boolean);
                 return (
@@ -252,7 +252,7 @@ export function AccountDialog({
           <>
             <div className="form-pair">
               <label>
-                تاريخ الميلاد
+                Date de naissance
                 <input
                   type="date"
                   value={form.dateOfBirth ?? ""}
@@ -260,7 +260,7 @@ export function AccountDialog({
                 />
               </label>
               <label>
-                القسم
+                Classe
                 <select
                   value={form.classId ?? ""}
                   onChange={(e) => {
@@ -273,7 +273,7 @@ export function AccountDialog({
                     }));
                   }}
                 >
-                  <option value="">اختر القسم</option>
+                  <option value="">Choisir une classe</option>
                   {availableClasses.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -283,21 +283,21 @@ export function AccountDialog({
               </label>
             </div>
             <label>
-              الفئة العمرية للواجهة
+              Catégorie visuelle
               <select value={form.ageCategory} onChange={(e) => set("ageCategory", e.target.value)}>
-                <option value="">واجهة محايدة</option>
-                <option value="CHILD_5_8">من 5 إلى 8 سنوات</option>
-                <option value="TEEN_9_18">من 9 إلى 18 سنة</option>
-                <option value="ADULT_19_PLUS">19 سنة فما فوق</option>
+                <option value="">Interface neutre</option>
+                <option value="CHILD_5_8">5 à 8 ans</option>
+                <option value="TEEN_9_18">9 à 18 ans</option>
+                <option value="ADULT_19_PLUS">19 ans et plus</option>
               </select>
             </label>
             <label>
-              الأستاذ المسؤول (اختياري)
+              Professeur référent (facultatif)
               <select
                 value={form.teacherId ?? ""}
                 onChange={(e) => set("teacherId", e.target.value)}
               >
-                <option value="">اختر الأستاذ</option>
+                <option value="">Choisir un professeur</option>
                 {availableTeachers.map((teacher) => (
                   <option key={teacher.id} value={teacher.id}>
                     {teacher.name}
@@ -307,35 +307,35 @@ export function AccountDialog({
             </label>
             <div className="form-pair">
               <label>
-                اسم الولي
+                Prénom du responsable légal
                 <input value={form.guardianFirstName ?? ""} onChange={(e) => set("guardianFirstName", e.target.value)} />
               </label>
               <label>
-                نسب الولي
+                Nom du responsable légal
                 <input value={form.guardianLastName ?? ""} onChange={(e) => set("guardianLastName", e.target.value)} />
               </label>
             </div>
             <div className="form-pair">
               <label>
-                هاتف الولي
+                Téléphone du responsable légal
                 <input dir="ltr" value={form.guardianPhone ?? ""} onChange={(e) => set("guardianPhone", e.target.value)} />
               </label>
               <label>
-                هاتف ثانٍ
+                Deuxième téléphone
                 <input dir="ltr" value={form.guardianSecondaryPhone ?? ""} onChange={(e) => set("guardianSecondaryPhone", e.target.value)} />
               </label>
             </div>
             <label className="toggle-line">
               <input type="checkbox" checked={form.canLeaveAlone === "true"} onChange={(e) => set("canLeaveAlone", String(e.target.checked))} />
-              يسمح له بالعودة وحده بعد الحصة
+              Autorisé à repartir seul après le cours
             </label>
             <fieldset className="admin-checks">
-              <legend>وثائق التسجيل</legend>
+              <legend>Documents d’inscription</legend>
               {(
                 [
-                  ["birth", "عقد الازدياد"],
-                  ["guardianIdentity", "بطاقة هوية الولي"],
-                  ["identity", "وثيقة الهوية"],
+                  ["birth", "Acte de naissance"],
+                  ["guardianIdentity", "Pièce d’identité du responsable"],
+                  ["identity", "Pièce d’identité"],
                 ] as const
               ).map(([key, label]) => (
                 <label key={key}>
@@ -349,7 +349,7 @@ export function AccountDialog({
               ))}
             </fieldset>
             <label>
-              خصوصية أو تيسير مطلوب
+              Besoin d’accessibilité ou information privée
               <textarea
                 value={form.notes ?? ""}
                 onChange={(e) => set("notes", e.target.value)}
@@ -359,7 +359,7 @@ export function AccountDialog({
         ) : null}
         <div className="form-pair">
           <label>
-            {role === "student" ? "اسم الدخول (الاسم والنسب)" : "اسم الدخول"}
+            {role === "student" ? "Identifiant (prénom et nom)" : "Identifiant"}
             <input
               dir="ltr"
               autoCapitalize="none"
@@ -369,7 +369,7 @@ export function AccountDialog({
             />
           </label>
           <label>
-            كلمة مرور مؤقتة
+            Mot de passe temporaire
             <input
               dir="ltr"
               type="password"
@@ -379,13 +379,13 @@ export function AccountDialog({
             />
           </label>
         </div>
-        {missing.length ? <p className="command-form__hint" role="status">{missing.join(" · ")}</p> : <p className="command-form__hint">يُربط الطالب بالقسم، وبالأستاذ المختار عند تحديده.</p>}
+        {missing.length ? <p className="command-form__hint" role="status">{missing.join(" · ")}</p> : <p className="command-form__hint">L’élève est relié à sa classe et, si choisi, à son professeur référent.</p>}
         <Button
           loading={busy}
           disabled={busy || missing.length > 0}
           onClick={() => void submit()}
         >
-          إنشاء الحساب والملف
+          Créer le compte et le dossier
         </Button>
       </div>
     </Dialog>
@@ -402,11 +402,11 @@ function accountMissingFields({
   form: { firstName: string; lastName: string; login: string; temporaryPassword: string; classId: string; teacherId: string };
 }) {
   const missing: string[] = [];
-  if (!schoolId) missing.push("تعذر تحديد المؤسسة");
-  if (!form.firstName.trim()) missing.push("أدخل الاسم");
-  if (!form.lastName.trim()) missing.push("أدخل النسب");
-  if (role !== "student" && form.login.trim().length < 2) missing.push("أدخل اسم الدخول");
-  if (role === "student" && !form.classId) missing.push("اختر القسم");
-  if (form.temporaryPassword.length < ACCOUNT_PASSWORD_MIN_LENGTH) missing.push(accountPasswordRequirementAr());
+  if (!schoolId) missing.push("Impossible d’identifier l’établissement");
+  if (!form.firstName.trim()) missing.push("Saisissez le prénom");
+  if (!form.lastName.trim()) missing.push("Saisissez le nom");
+  if (role !== "student" && form.login.trim().length < 2) missing.push("Saisissez l’identifiant");
+  if (role === "student" && !form.classId) missing.push("Choisissez une classe");
+  if (form.temporaryPassword.length < ACCOUNT_PASSWORD_MIN_LENGTH) missing.push(`Le mot de passe doit contenir au moins ${ACCOUNT_PASSWORD_MIN_LENGTH} caractères`);
   return missing;
 }

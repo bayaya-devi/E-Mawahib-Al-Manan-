@@ -27,13 +27,15 @@ import { filterAdminPeople } from "./people-filter";
 export function AdminPeopleWorkspace({
   kind,
   data,
+  initialStatus = "active",
 }: {
   kind: "student" | "teacher";
   data: AdminCommandData;
+  initialStatus?: string;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("active");
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const rows = useMemo(
     () => filterAdminPeople(data.people, kind, query, filter, statusFilter),
     [data.people, kind, filter, query, statusFilter],
@@ -41,7 +43,7 @@ export function AdminPeopleWorkspace({
   return (
     <div className="command-page">
       <PageHead
-        title={kind === "teacher" ? "الأساتذة" : "الطلاب"}
+        title={kind === "teacher" ? "Professeurs" : "Élèves"}
         action={
           <AccountDialog
             schoolId={data.school?.id ?? null}
@@ -50,24 +52,25 @@ export function AdminPeopleWorkspace({
           />
         }
       />
+      {kind === "student" ? <StudentOverview data={data} /> : null}
       <div className="admin-local-tools">
         <label>
           <Search size={18} />
           <input
-            aria-label="البحث المحلي"
-            placeholder="ابحث بالاسم"
+            aria-label="Recherche"
+            placeholder="Rechercher par prénom ou nom"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
         <select
-          aria-label="التصفية"
+          aria-label="Filtrer"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         >
-          <option value="all">الكل</option>
-          <option value="male">ذكور</option>
-          <option value="female">إناث</option>
+          <option value="all">Tous</option>
+          <option value="male">Garçons</option>
+          <option value="female">Filles</option>
           {kind === "student" &&
             data.classes.map((c) => (
               <option key={c.id} value={`class:${c.id}`}>
@@ -76,15 +79,15 @@ export function AdminPeopleWorkspace({
             ))}
         </select>
         <select
-          aria-label="حالة الحساب"
+          aria-label="Statut du compte"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
-          <option value="active">الحسابات النشطة</option>
-          <option value="pending">قيد التفعيل</option>
-          <option value="suspended">الحسابات الموقوفة</option>
-          <option value="archived">الأرشيف وسلة المحذوفات</option>
-          <option value="all">كل الحالات</option>
+          <option value="active">Comptes actifs</option>
+          <option value="pending">En attente</option>
+          <option value="suspended">Comptes suspendus</option>
+          <option value="archived">Archives</option>
+          <option value="all">Tous les statuts</option>
         </select>
       </div>
       {rows.length ? (
@@ -94,9 +97,40 @@ export function AdminPeopleWorkspace({
           ))}
         </div>
       ) : (
-        <EmptyState title="لا توجد نتائج" description="غيّر البحث أو التصفية." />
+        <EmptyState title="Aucun résultat" description="Modifiez la recherche ou les filtres." />
       )}
     </div>
+  );
+}
+
+function StudentOverview({ data }: { data: AdminCommandData }) {
+  const activeStudents = data.people.filter(
+    (person) => person.role === "student" && person.status === "active" && !person.deletedAt,
+  ).length;
+  const activeTeachers = data.people.filter(
+    (person) => person.role === "teacher" && person.status === "active" && !person.deletedAt,
+  ).length;
+
+  return (
+    <section className="admin-student-overview" aria-label="Synthèse des inscriptions">
+      <article>
+        <span>Élèves actifs</span>
+        <strong>{activeStudents}</strong>
+      </article>
+      <article>
+        <span>Professeurs actifs</span>
+        <strong>{activeTeachers}</strong>
+      </article>
+      <article className="admin-student-overview__classes">
+        <span>Effectifs par classe</span>
+        <div>
+          {data.classes.filter((item) => item.status === "active").map((item) => (
+            <small key={item.id}><b>{item.name}</b>{item.students} élève{item.students > 1 ? "s" : ""}</small>
+          ))}
+          {!data.classes.some((item) => item.status === "active") ? <small>Aucune classe active.</small> : null}
+        </div>
+      </article>
+    </section>
   );
 }
 
@@ -114,19 +148,19 @@ function PersonRow({
         <strong>{person.name}</strong>
         <small>
           {person.className ??
-            (person.role === "teacher" ? "دون قسم" : "غير ملحق بقسم")}
+            (person.role === "teacher" ? "Aucune classe" : "Aucune classe attribuée")}
         </small>
       </div>
       {person.monthlyAmount === 0 ? (
-        <Badge tone="success">معفى · 0 DH</Badge>
+        <Badge tone="success">Exonéré · 0 DH</Badge>
       ) : (
         <Badge tone="neutral">{person.monthlyAmount ?? 0} DH</Badge>
       )}
       {person.status !== "active" ? (
         <Badge tone="warning">
           {person.deletedAt
-            ? "في سلة المحذوفات"
-            : accountStatusLabel(person.status)}
+            ? "Archivé"
+            : accountStatusLabelFr(person.status)}
         </Badge>
       ) : null}
       <PersonDialog person={person} data={data} />
@@ -871,34 +905,35 @@ export function AdminParentsWorkspace({ data }: { data: AdminCommandData }) {
 export function AdminFinanceWorkspace({ data }: { data: AdminCommandData }) {
   const [directionFilter, setDirectionFilter] = useState("all");
   const [monthFilter, setMonthFilter] = useState("");
-  const rows = data.finance.filter(
-    (row) =>
-      (directionFilter === "all" || row.direction === directionFilter) &&
-      (!monthFilter || row.occurredOn.startsWith(monthFilter)),
+  const scopedFinance = data.finance.filter(
+    (row) => !monthFilter || row.occurredOn.startsWith(monthFilter),
   );
-  const income = data.finance
+  const rows = scopedFinance.filter(
+    (row) => directionFilter === "all" || row.direction === directionFilter,
+  );
+  const income = scopedFinance
     .filter((x) => x.direction === "income")
     .reduce((s, x) => s + x.amount, 0);
-  const expense = data.finance
+  const expense = scopedFinance
     .filter((x) => x.direction === "expense")
     .reduce((s, x) => s + x.amount, 0);
   const balance = income - expense;
   const monthly = groupFinance(data.finance);
   return (
     <div className="command-page">
-      <PageHead title="المالية" action={<ManualFinance data={data} />} />
+      <PageHead title="Comptabilité" action={<ManualFinance data={data} />} />
       <div className="admin-local-tools">
         <select
-          aria-label="نوع العملية"
+          aria-label="Type d’opération"
           value={directionFilter}
           onChange={(e) => setDirectionFilter(e.target.value)}
         >
-          <option value="all">كل العمليات</option>
-          <option value="income">المداخيل</option>
-          <option value="expense">المصاريف</option>
+          <option value="all">Toutes les opérations</option>
+          <option value="income">Recettes</option>
+          <option value="expense">Dépenses</option>
         </select>
         <input
-          aria-label="الشهر"
+          aria-label="Mois"
           type="month"
           value={monthFilter}
           onChange={(e) => setMonthFilter(e.target.value)}
@@ -906,24 +941,24 @@ export function AdminFinanceWorkspace({ data }: { data: AdminCommandData }) {
       </div>
       <section className="finance-kpis">
         <article>
-          <span>المداخيل</span>
+          <span>Recettes</span>
           <strong>{money(income)}</strong>
         </article>
         <article>
-          <span>المصاريف</span>
+          <span>Dépenses</span>
           <strong>{money(expense)}</strong>
         </article>
         <article
           className={balance < data.financeThreshold ? "is-warning" : ""}
         >
-          <span>الرصيد</span>
+          <span>Solde</span>
           <strong>{money(balance)}</strong>
         </article>
       </section>
       {balance < data.financeThreshold ? (
-        <p className="finance-alert">الرصيد أقل من عتبة التنبيه المحددة.</p>
+        <p className="finance-alert">Le solde est inférieur au seuil d’alerte défini.</p>
       ) : null}
-      <section className="finance-chart" aria-label="حركة المالية حسب الشهر">
+      <section className="finance-chart" aria-label="Évolution financière mensuelle">
         {monthly.map((row) => {
           const max = Math.max(
             1,
@@ -950,7 +985,7 @@ export function AdminFinanceWorkspace({ data }: { data: AdminCommandData }) {
       </section>
       <section className="command-panel">
         <div className="command-heading">
-          <h2>النتيجة التحليلية حسب القسم</h2>
+          <h2>Résultat analytique par classe</h2>
         </div>
         <div className="class-finance-grid">
           {data.classFinance.map((row) => (
@@ -967,13 +1002,12 @@ export function AdminFinanceWorkspace({ data }: { data: AdminCommandData }) {
               <div>
                 <strong>{row.className}</strong>
                 <small>
-                  {row.teacherName ?? "أستاذ غير معيّن"} · {row.students} طالب
+                  {row.teacherName ?? "Professeur non attribué"} · {row.students} élève{row.students > 1 ? "s" : ""}
                 </small>
               </div>
               <b>{money(row.result)}</b>
               <small>
-                مداخيل {money(row.income)} · مصاريف مباشرة{" "}
-                {money(row.directExpense)}
+                Recettes {money(row.income)} · dépenses directes {money(row.directExpense)}
               </small>
             </article>
           ))}
@@ -991,7 +1025,7 @@ export function AdminFinanceWorkspace({ data }: { data: AdminCommandData }) {
               <small>
                 {row.occurredOn} · {source(row.sourceType)}
                 {row.classId
-                  ? ` · ${data.classes.find((item) => item.id === row.classId)?.name ?? "قسم"}`
+                  ? ` · ${data.classes.find((item) => item.id === row.classId)?.name ?? "Classe"}`
                   : ""}
               </small>
             </div>
@@ -1043,8 +1077,8 @@ function ManualFinance({ data }: { data: AdminCommandData }) {
     });
     setBusy(false);
     if (!response.ok)
-      return showToast({ title: "تعذر حفظ العملية", tone: "info" });
-    showToast({ title: "تم حفظ العملية", tone: "success" });
+      return showToast({ title: "Impossible d’enregistrer l’opération", tone: "info" });
+    showToast({ title: "Opération enregistrée", tone: "success" });
     router.refresh();
   }
   return (
@@ -1052,45 +1086,45 @@ function ManualFinance({ data }: { data: AdminCommandData }) {
       trigger={
         <Button>
           <WalletCards size={18} />
-          عملية جديدة
+          Nouvelle opération
         </Button>
       }
-      title={direction === "income" ? "مدخول جديد" : "مصروف جديد"}
+      title={direction === "income" ? "Nouvelle recette" : "Nouvelle dépense"}
     >
       <div className="command-form">
         <label>
-          النوع
+          Type
           <select
             value={direction}
             onChange={(e) => setDirection(e.target.value)}
           >
-            <option value="income">مدخول</option>
-            <option value="expense">مصروف</option>
+            <option value="income">Recette</option>
+            <option value="expense">Dépense</option>
           </select>
         </label>
         <label>
-          التصنيف
+          Catégorie
           <select
             value={categoryValue}
             onChange={(e) => setCategory(e.target.value)}
           >
             {direction === "income" ? (
               <>
-                <option value="donation">تبرع</option>
-                <option value="other_income">مدخول آخر</option>
+                <option value="donation">Don</option>
+                <option value="other_income">Autre recette</option>
               </>
             ) : (
               <>
-                <option value="bill">فاتورة</option>
-                <option value="purchase">شراء</option>
-                <option value="maintenance">صيانة</option>
-                <option value="other_expense">مصروف آخر</option>
+                <option value="bill">Facture</option>
+                <option value="purchase">Achat</option>
+                <option value="maintenance">Maintenance</option>
+                <option value="other_expense">Autre dépense</option>
               </>
             )}
           </select>
         </label>
         <label>
-          المبلغ
+          Montant
           <input
             type="number"
             min="0.01"
@@ -1100,7 +1134,7 @@ function ManualFinance({ data }: { data: AdminCommandData }) {
           />
         </label>
         <label>
-          التاريخ
+          Date
           <input
             type="date"
             value={occurredOn}
@@ -1108,19 +1142,19 @@ function ManualFinance({ data }: { data: AdminCommandData }) {
           />
         </label>
         <label>
-          طريقة الأداء
+          Moyen de paiement
           <select
             value={paymentMethod}
             onChange={(event) => setPaymentMethod(event.target.value)}
           >
-            <option value="cash">نقدا</option>
-            <option value="bank">تحويل بنكي</option>
-            <option value="card">بطاقة</option>
-            <option value="other">أخرى</option>
+            <option value="cash">Espèces</option>
+            <option value="bank">Virement bancaire</option>
+            <option value="card">Carte</option>
+            <option value="other">Autre</option>
           </select>
         </label>
         <label>
-          التخصيص
+          Affectation analytique
           <select
             value={allocationKind}
             onChange={(event) => {
@@ -1128,19 +1162,19 @@ function ManualFinance({ data }: { data: AdminCommandData }) {
               if (event.target.value !== "direct") setClassId("");
             }}
           >
-            <option value="unassigned">غير مخصص</option>
-            <option value="common">مشترك</option>
-            <option value="direct">قسم محدد</option>
+            <option value="unassigned">Non affectée</option>
+            <option value="common">Charge commune</option>
+            <option value="direct">Classe précise</option>
           </select>
         </label>
         {allocationKind === "direct" ? (
           <label>
-            القسم
+            Classe
             <select
               value={classId}
               onChange={(event) => setClassId(event.target.value)}
             >
-              <option value="">اختر القسم</option>
+              <option value="">Choisir une classe</option>
               {data.classes.map((item) => (
                 <option value={item.id} key={item.id}>
                   {item.name}
@@ -1150,7 +1184,7 @@ function ManualFinance({ data }: { data: AdminCommandData }) {
           </label>
         ) : null}
         <label>
-          البيان
+          Libellé
           <input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -1166,7 +1200,7 @@ function ManualFinance({ data }: { data: AdminCommandData }) {
           }
           onClick={() => void save()}
         >
-          حفظ
+          Enregistrer
         </Button>
       </div>
     </Dialog>
@@ -1178,7 +1212,7 @@ function ReverseFinance({ transactionId }: { transactionId: string }) {
   const { showToast } = useToast();
   const router = useRouter();
   async function reverse() {
-    const reason = window.prompt("سبب إلغاء العملية");
+    const reason = window.prompt("Motif de l’annulation");
     if (!reason || reason.trim().length < 3) return;
     setBusy(true);
     const response = await fetch("/api/admin/finance", {
@@ -1193,13 +1227,13 @@ function ReverseFinance({ transactionId }: { transactionId: string }) {
     });
     setBusy(false);
     if (!response.ok)
-      return showToast({ title: "تعذر إلغاء العملية", tone: "info" });
-    showToast({ title: "تم إلغاء العملية مع حفظ أثرها", tone: "success" });
+      return showToast({ title: "Impossible d’annuler l’opération", tone: "info" });
+    showToast({ title: "Opération annulée avec une trace comptable", tone: "success" });
     router.refresh();
   }
   return (
     <Button variant="quiet" loading={busy} onClick={() => void reverse()}>
-      إلغاء
+      Annuler
     </Button>
   );
 }
@@ -1220,10 +1254,10 @@ function RecurringCharges({ data }: { data: AdminCommandData }) {
     });
     setBusy(false);
     if (!response.ok) {
-      showToast({ title: "تعذر حفظ العملية", tone: "info" });
+      showToast({ title: "Impossible d’enregistrer l’opération", tone: "info" });
       return false;
     }
-    showToast({ title: "تم تحديث المصاريف المتكررة", tone: "success" });
+    showToast({ title: "Charges récurrentes mises à jour", tone: "success" });
     router.refresh();
     return true;
   }
@@ -1262,25 +1296,25 @@ function RecurringCharges({ data }: { data: AdminCommandData }) {
   return (
     <section className="command-panel">
       <div className="command-heading">
-        <h2>المصاريف المتكررة</h2>
+        <h2>Charges récurrentes</h2>
       </div>
       <div className="recurring-charge-form">
         <input
-          aria-label="اسم المصروف"
-          placeholder="مثال: الكراء"
+          aria-label="Nom de la charge"
+          placeholder="Ex. : loyer"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />
         <input
-          aria-label="المبلغ"
+          aria-label="Montant"
           type="number"
           min="0.01"
-          placeholder="المبلغ"
+          placeholder="Montant"
           value={amount}
           onChange={(event) => setAmount(event.target.value)}
         />
         <input
-          aria-label="يوم الاستحقاق"
+          aria-label="Jour d’échéance"
           type="number"
           min="1"
           max="28"
@@ -1292,7 +1326,7 @@ function RecurringCharges({ data }: { data: AdminCommandData }) {
           disabled={title.trim().length < 2 || Number(amount) <= 0}
           onClick={() => void save()}
         >
-          إضافة
+          Ajouter
         </Button>
       </div>
       <div className="recurring-charge-list">
@@ -1301,7 +1335,7 @@ function RecurringCharges({ data }: { data: AdminCommandData }) {
             <div>
               <strong>{charge.title}</strong>
               <small>
-                اليوم {charge.dueDay} من كل شهر · {money(charge.amount)}
+                Le {charge.dueDay} de chaque mois · {money(charge.amount)}
               </small>
             </div>
             <Button
@@ -1309,7 +1343,7 @@ function RecurringCharges({ data }: { data: AdminCommandData }) {
               loading={busy}
               onClick={() => void pay(charge.id)}
             >
-              تسجيل أداء هذا الشهر
+              Enregistrer le paiement du mois
             </Button>
           </article>
         ))}
@@ -1431,13 +1465,13 @@ function PageHead({
     </header>
   );
 }
-function accountStatusLabel(value: string) {
+function accountStatusLabelFr(value: string) {
   return (
     (
       {
-        pending: "قيد التفعيل",
-        suspended: "موقوف",
-        archived: "مؤرشف",
+        pending: "En attente",
+        suspended: "Suspendu",
+        archived: "Archivé",
       } as Record<string, string>
     )[value] ?? value
   );
@@ -1446,10 +1480,10 @@ function average(values: number[]) {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
 }
 function money(value: number) {
-  return `${value.toLocaleString("ar-MA", { maximumFractionDigits: 2 })} DH`;
+  return `${value.toLocaleString("fr-MA", { maximumFractionDigits: 2 })} DH`;
 }
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("ar-MA", {
+  return new Intl.DateTimeFormat("fr-MA", {
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));
@@ -1473,12 +1507,12 @@ function category(value: string) {
   return (
     (
       {
-        student_payment: "أداء طالب",
-        teacher_salary: "أجر أستاذ",
-        donation: "تبرع",
-        bill: "فاتورة",
-        purchase: "شراء",
-        maintenance: "صيانة",
+        student_payment: "Cotisation élève",
+        teacher_salary: "Salaire professeur",
+        donation: "Don",
+        bill: "Facture",
+        purchase: "Achat",
+        maintenance: "Maintenance",
       } as Record<string, string>
     )[value] ?? value
   );

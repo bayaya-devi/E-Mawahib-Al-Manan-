@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { AppShell } from "@/components/shell";
-import { CommandDashboard } from "@/features/admin/command-dashboard";
-import { getAdminCommandData } from "@/features/admin/repository";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "مساحة الإدارة" };
+export const metadata: Metadata = { title: "Administration" };
 export const dynamic = "force-dynamic";
-export default async function AdminPage() { return <AppShell kind="admin"><CommandDashboard data={await getAdminCommandData()} /></AppShell>; }
+export default function AdminPage() { redirect("/admin/students"); }

@@ -41,19 +41,19 @@ export function AccountStatusControls({
     } catch {
       setBusy(false);
       return showToast({
-        title: "تعذر الاتصال بالخدمة. حاول مرة أخرى.",
+        title: "Connexion au service impossible. Réessayez.",
         tone: "info",
       });
     }
     setBusy(false);
     if (!response.ok)
-      return showToast({ title: "تعذر تحديث الحساب", tone: "info" });
-    showToast({ title: "تم تحديث حالة الحساب", tone: "success" });
+      return showToast({ title: "Impossible de mettre à jour le compte", tone: "info" });
+    showToast({ title: "État du compte mis à jour", tone: "success" });
     router.refresh();
   }
 
   async function moveToTrash(): Promise<void> {
-    if (busy || confirmation.trim() !== "حذف") return;
+    if (busy || confirmation.trim() !== "SUPPRIMER") return;
     setBusy(true);
     let response: Response;
     try {
@@ -63,7 +63,7 @@ export function AccountStatusControls({
     } catch {
       setBusy(false);
       return showToast({
-        title: "تعذر الاتصال بالخدمة. حاول مرة أخرى.",
+        title: "Connexion au service impossible. Réessayez.",
         tone: "info",
       });
     }
@@ -73,11 +73,11 @@ export function AccountStatusControls({
     setBusy(false);
     if (!response.ok)
       return showToast({
-        title: result?.message ?? "تعذر حذف الحساب",
+        title: result?.message ?? "Impossible d’archiver le compte",
         tone: "info",
       });
     showToast({
-      title: result?.message ?? "تم نقل الحساب إلى سلة المحذوفات",
+      title: result?.message ?? "Compte déplacé dans les archives",
       tone: "success",
     });
     // Keep the administrator in the current list after a deletion. A detail page
@@ -100,7 +100,7 @@ export function AccountStatusControls({
     } catch {
       setBusy(false);
       return showToast({
-        title: "تعذر الاتصال بالخدمة. حاول مرة أخرى.",
+        title: "Connexion au service impossible. Réessayez.",
         tone: "info",
       });
     }
@@ -110,11 +110,11 @@ export function AccountStatusControls({
     setBusy(false);
     if (!response.ok)
       return showToast({
-        title: result?.message ?? "تعذر استعادة الحساب",
+        title: result?.message ?? "Impossible de restaurer le compte",
         tone: "info",
       });
     showToast({
-      title: result?.message ?? "تمت استعادة الحساب",
+      title: result?.message ?? "Compte restauré",
       tone: "success",
     });
     router.refresh();
@@ -122,13 +122,13 @@ export function AccountStatusControls({
 
   const deletion = (
     <Dialog
-      trigger={<Button variant="danger">نقل إلى المحذوفات</Button>}
-      title="نقل الحساب إلى المحذوفات"
-      description="يتوقف الدخول وتبقى السجلات التعليمية والمالية محفوظة. يمكن للإدارة إعادة التفعيل لاحقا."
+      trigger={<Button variant="danger">Archiver le compte</Button>}
+      title="Archiver le compte"
+      description="La connexion est désactivée, tandis que les historiques pédagogiques et financiers sont conservés."
     >
       <div className="command-form">
         <label>
-          اكتب «حذف» للتأكيد
+          Saisissez « SUPPRIMER » pour confirmer
           <input
             value={confirmation}
             onChange={(event) => setConfirmation(event.target.value)}
@@ -137,10 +137,10 @@ export function AccountStatusControls({
         <Button
           variant="danger"
           loading={busy}
-          disabled={confirmation.trim() !== "حذف"}
+          disabled={confirmation.trim() !== "SUPPRIMER"}
           onClick={() => void moveToTrash()}
         >
-          نقل إلى المحذوفات
+          Archiver le compte
         </Button>
       </div>
     </Dialog>
@@ -150,7 +150,7 @@ export function AccountStatusControls({
     return (
       <div className="person-status-actions">
         <Button loading={busy} onClick={() => void restoreFromTrash()}>
-          استعادة من سلة المحذوفات
+          Restaurer le compte
         </Button>
       </div>
     );
@@ -159,7 +159,7 @@ export function AccountStatusControls({
     return (
       <div className="person-status-actions">
         <Button loading={busy} onClick={() => void change("active")}>
-          إعادة تفعيل الحساب
+          Réactiver le compte
         </Button>
         {deletion}
       </div>
@@ -168,13 +168,13 @@ export function AccountStatusControls({
   return (
     <div className="person-status-actions">
       <Dialog
-        trigger={<Button variant="danger">إيقاف الحساب</Button>}
-        title="إيقاف الحساب"
-        description="لن يتمكن المستخدم من الدخول حتى إعادة التفعيل."
+        trigger={<Button variant="danger">Suspendre le compte</Button>}
+        title="Suspendre le compte"
+        description="L’utilisateur ne pourra plus se connecter avant réactivation."
       >
         <div className="command-form">
           <label>
-            سبب الإيقاف
+            Motif de suspension
             <input
               value={reason}
               maxLength={500}
@@ -187,21 +187,21 @@ export function AccountStatusControls({
             disabled={reason.trim().length < 3}
             onClick={() => void change("suspended")}
           >
-            تأكيد الإيقاف
+            Confirmer la suspension
           </Button>
         </div>
       </Dialog>
       <Dialog
-        trigger={<Button variant="quiet">أرشفة</Button>}
-        title="أرشفة الحساب"
-        description="يبقى كل التاريخ محفوظا ويمكن إعادة التفعيل لاحقا."
+        trigger={<Button variant="quiet">Archiver</Button>}
+        title="Archiver le compte"
+        description="L’historique est conservé et le compte pourra être réactivé ultérieurement."
       >
         <Button
           variant="danger"
           loading={busy}
           onClick={() => void change("archived")}
         >
-          تأكيد الأرشفة
+          Confirmer l’archivage
         </Button>
       </Dialog>
       {deletion}
