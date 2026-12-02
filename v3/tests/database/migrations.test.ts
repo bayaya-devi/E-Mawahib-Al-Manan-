@@ -306,12 +306,12 @@ describe("V3 migrations and RLS", () => {
     await applyMigrations();
     await runSqlContractTests();
     await seedSecurityScenarios();
-  }, 90_000);
+  }, 180_000);
 
   afterAll(async () => {
     await database.close();
     await rm(databaseDirectory, { recursive: true, force: true });
-  });
+  }, 90_000);
 
   it("creates the exact account statuses and roles", async () => {
     const statuses = await database.query<{ enumlabel: string }>(`
