@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const browserChannel = process.env.CI ? undefined : "chrome";
+
 export default defineConfig({
   testDir: "./tests/e2e",
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? "test-results",
@@ -16,9 +18,9 @@ export default defineConfig({
     serviceWorkers: "block",
   },
   projects: [
-    { name: "chrome", use: { ...devices["Desktop Chrome"], channel: "chrome" } },
-    { name: "tablet", use: { ...devices["iPad Mini"], browserName: "chromium", channel: "chrome" } },
-    { name: "mobile", use: { ...devices["Pixel 5"], channel: "chrome" } },
+    { name: "chrome", use: { ...devices["Desktop Chrome"], channel: browserChannel } },
+    { name: "tablet", use: { ...devices["iPad Mini"], browserName: "chromium", channel: browserChannel } },
+    { name: "mobile", use: { ...devices["Pixel 5"], channel: browserChannel } },
   ],
   webServer: {
     command: process.env.PLAYWRIGHT_USE_BUILD === '1' ? "npm run start -- --port 3001" : "npm run dev -- --port 3001",
