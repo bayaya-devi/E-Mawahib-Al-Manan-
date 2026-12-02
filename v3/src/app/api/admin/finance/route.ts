@@ -13,7 +13,6 @@ const requestSchema = z.discriminatedUnion("kind", [
     amount: z.number().finite().min(0),
     paidOn: z.string().date(),
     note: z.string().trim().max(1000).nullable(),
-    allocations: z.array(z.object({ classId: z.string().uuid(), amount: z.number().finite().positive() })).max(50).nullable().optional(),
   }),
   z.object({
     kind: z.literal("teacher_salary"),
@@ -22,6 +21,7 @@ const requestSchema = z.discriminatedUnion("kind", [
     amount: z.number().finite().min(0),
     paidOn: z.string().date(),
     note: z.string().trim().max(1000).nullable(),
+    allocations: z.array(z.object({ classId: z.string().uuid(), amount: z.number().finite().positive() })).max(50).nullable().optional(),
   }),
   z.object({
     kind: z.literal("manual"),
