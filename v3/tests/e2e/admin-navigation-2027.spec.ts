@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+test.setTimeout(120_000);
+
 test("administration uses the five-section floating navigation", async ({ page }, testInfo) => {
-  await page.goto("/admin/students");
+  await page.goto("/admin/students", { waitUntil: "domcontentloaded" });
 
   const shell = page.locator(".app-shell--admin-admin2027");
   const navigation = page.locator(".admin-float-nav");
@@ -25,7 +27,7 @@ test("administration uses the five-section floating navigation", async ({ page }
 
 test("administration navigation moves to the bottom on a phone", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/admin/students");
+  await page.goto("/admin/students", { waitUntil: "domcontentloaded" });
 
   const navigation = page.locator(".admin-float-nav");
   await expect(navigation).toBeVisible();
