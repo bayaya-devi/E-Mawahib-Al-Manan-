@@ -6,6 +6,8 @@ import {
   ArrowUp,
   CalendarClock,
   CircleDollarSign,
+  Download,
+  FileText,
   Search,
   WalletCards,
 } from "lucide-react";
@@ -922,6 +924,14 @@ export function AdminFinanceWorkspace({ data }: { data: AdminCommandData }) {
   return (
     <div className="command-page">
       <PageHead title="Comptabilité" action={<ManualFinance data={data} />} />
+      <div className="finance-export-actions" aria-label="Exports comptables">
+        <Button variant="secondary" onClick={() => downloadFinanceSpreadsheet(rows, monthFilter)}>
+          <Download size={17} /> Export Excel
+        </Button>
+        <Button variant="secondary" onClick={() => downloadFinancePdf(rows, monthFilter)}>
+          <FileText size={17} /> Export PDF
+        </Button>
+      </div>
       <div className="admin-local-tools">
         <select
           aria-label="Type d’opération"
@@ -1517,13 +1527,92 @@ function category(value: string) {
     )[value] ?? value
   );
 }
+
+function downloadFinanceSpreadsheet(rows: AdminCommandData["finance"], month: string) {
+  const totals = financeTotals(rows);
+  const period = month || "Toutes les périodes";
+  const cells = [
+    ["Dar Al Quran wal Hadith", "Comptabilité"],
+    ["Période", period],
+    ["Recettes", totals.income.toFixed(2)],
+    ["Dépenses", totals.expense.toFixed(2)],
+    ["Solde", (totals.income - totals.expense).toFixed(2)],
+    [],
+    ["Date", "Type", "Catégorie", "Montant (DH)", "Source"],
+    ...rows.map((row) => [
+      row.occurredOn,
+      row.direction === "income" ? "Recette" : "Dépense",
+      category(row.category),
+      row.amount.toFixed(2),
+      source(row.sourceType),
+    ]),
+  ];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Comptabilité"><Table>${cells.map((row) => `<Row>${row.map((cell) => `<Cell><Data ss:Type="String">${escapeXml(String(cell ?? ""))}</Data></Cell>`).join("")}</Row>`).join("")}</Table></Worksheet></Workbook>`;
+  downloadBlob(new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8" }), `comptabilite-${month || "complete"}.xls`);
+}
+
+function downloadFinancePdf(rows: AdminCommandData["finance"], month: string) {
+  const totals = financeTotals(rows);
+  const lines = [
+    "DAR AL QURAN WAL HADITH",
+    "Rapport comptable",
+    `Periode : ${month || "Toutes les periodes"}`,
+    `Recettes : ${totals.income.toFixed(2)} DH`,
+    `Depenses : ${totals.expense.toFixed(2)} DH`,
+    `Solde : ${(totals.income - totals.expense).toFixed(2)} DH`,
+    "",
+    ...rows.slice(0, 34).map((row) => `${row.occurredOn} | ${row.direction === "income" ? "Recette" : "Depense"} | ${row.amount.toFixed(2)} DH`),
+  ];
+  const stream = ["BT", "/F1 10 Tf", "50 790 Td", ...lines.flatMap((line, index) => [index ? "0 -17 Td" : "", `(${escapePdf(line)}) Tj`]).filter(Boolean), "ET"].join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const startXref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${startXref}\n%%EOF`;
+  downloadBlob(new Blob([pdf], { type: "application/pdf" }), `comptabilite-${month || "complete"}.pdf`);
+}
+
+function financeTotals(rows: AdminCommandData["finance"]) {
+  return rows.reduce((totals, row) => ({
+    income: totals.income + (row.direction === "income" ? row.amount : 0),
+    expense: totals.expense + (row.direction === "expense" ? row.amount : 0),
+  }), { income: 0, expense: 0 });
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function escapeXml(value: string) {
+  return value.replace(/[<>&'\"]/g, (character) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", "\"": "&quot;" })[character] ?? character);
+}
+
+function escapePdf(value: string) {
+  return value.replace(/[\\()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "?");
+}
+
 function source(value: string) {
   return (
     (
       {
-        student_payment: "ملف الطالب",
-        teacher_salary: "ملف الأستاذ",
-        manual: "إدخال يدوي",
+        student_payment: "Dossier élève",
+        teacher_salary: "Dossier professeur",
+        manual: "Saisie manuelle",
       } as Record<string, string>
     )[value] ?? value
   );
