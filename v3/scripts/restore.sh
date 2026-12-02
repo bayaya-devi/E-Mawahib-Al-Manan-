@@ -15,4 +15,5 @@ node -e 'const {createHash}=require("node:crypto");const{readFileSync}=require("
 if [ "${RESTORE_AUTH_DATA:-NO}" = "YES" ]; then pg_restore --no-owner --no-acl --dbname "$RESTORE_DATABASE_URL" < "$WORK/auth.dump"; fi
 if [ "${RESTORE_STORAGE_METADATA:-NO}" = "YES" ]; then pg_restore --no-owner --no-acl --dbname "$RESTORE_DATABASE_URL" < "$WORK/storage.dump"; fi
 pg_restore --no-owner --no-acl --dbname "$RESTORE_DATABASE_URL" < "$WORK/database.dump"
+if [ "${RESTORE_PRIVATE_DATA:-NO}" = "YES" ]; then pg_restore --no-owner --no-acl --dbname "$RESTORE_DATABASE_URL" < "$WORK/private.dump"; fi
 printf 'Database restored. Storage files are staged at %s/storage for controlled re-upload.\n' "$WORK"
