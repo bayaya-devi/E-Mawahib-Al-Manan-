@@ -13,6 +13,8 @@ export default async function Page() {
           schoolId={data.schoolId}
           initialThreshold={data.financeThreshold}
           initialClassRankingNamesVisible={data.classRankingNamesVisible}
+          canManageModules={data.canManageModules}
+          initialModules={data.modules}
         />
       </div>
     </AppShell>

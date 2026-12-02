@@ -1380,6 +1380,43 @@ describe("V3 migrations and RLS", () => {
     await database.exec(`update public.classes set capacity=null where id='${classes.first}'`);
   });
 
+  it("transfers a scoped group atomically and refuses an out-of-school enrollment", async () => {
+    const destination = "20000000-0000-4000-8000-000000000003";
+    await database.exec(`insert into public.classes(id,school_id,name,capacity) values('${destination}','${schools.first}','Class transfer',2)`);
+    const moved = await asUser<{ admin_bulk_transfer_students: number }>(
+      users.adminA,
+      `select public.admin_bulk_transfer_students(array['${users.studentA}']::uuid[], '${destination}')`,
+    );
+    expect(moved).toEqual([{ admin_bulk_transfer_students: 1 }]);
+    const enrollment = await database.query<{ class_id: string; status: string }>(`select class_id,status from public.class_enrollments where student_id='${users.studentA}' and status='active'`);
+    expect(enrollment.rows).toEqual([{ class_id: destination, status: "active" }]);
+    const audit = await database.query<{ count: number }>(`select count(*)::integer count from public.audit_logs where action='admin.students_bulk_transferred' and entity_id='${destination}'`);
+    expect(audit.rows).toEqual([{ count: 1 }]);
+
+    await database.exec(`insert into public.school_memberships(school_id,user_id,status) values('${schools.first}','${users.studentB}','active') on conflict(school_id,user_id) do update set status='active',ended_at=null`);
+    await expect(
+      runAsUser(users.adminA, `select public.admin_bulk_transfer_students(array['${users.studentB}']::uuid[], '${destination}')`),
+    ).rejects.toThrow(/student_scope_denied/);
+  });
+
+  it("blocks class archiving until active students have been resolved and restores an empty archive", async () => {
+    const destination = "20000000-0000-4000-8000-000000000003";
+    await expect(runAsUser(users.adminA, `select public.admin_save_class(jsonb_build_object('id','${destination}','name','Class transfer','level','','capacity','2','teacher_id','${users.teacherA}','student_ids',jsonb_build_array('${users.studentA}'),'status','archived','schedule_text','','schedule','[]'::jsonb))`)).rejects.toThrow(/class_has_active_students/);
+    await database.exec(`update public.class_enrollments set status='withdrawn',ended_at=now() where class_id='${destination}' and status='active'; update public.classes set status='archived' where id='${destination}'`);
+    await runAsUser(users.adminA, `select public.admin_restore_class('${destination}')`);
+    const restored = await database.query<{ status: string }>(`select status from public.classes where id='${destination}'`);
+    expect(restored.rows).toEqual([{ status: "active" }]);
+  });
+
+  it("keeps optional administration modules persistent and direction-controlled", async () => {
+    await expect(runAsUser(users.adminA, "select public.admin_set_module_enabled('admin_monitoring',false)")).rejects.toThrow(/direction_required/);
+    await runAsUser(users.direction, "select public.admin_set_module_enabled('admin_monitoring',false)");
+    expect(await asUser<{ is_feature_enabled: boolean }>(users.direction, "select public.is_feature_enabled('admin_monitoring')")).toEqual([{ is_feature_enabled: false }]);
+    await runAsUser(users.direction, "select public.admin_set_module_enabled('admin_monitoring',true)");
+    const audit = await database.query<{ count: number }>("select count(*)::integer count from public.audit_logs where action='admin.module_updated'");
+    expect(audit.rows).toEqual([{ count: 2 }]);
+  });
+
   it("keeps audit logs append-only and strips nested secrets", async () => {
     await database.exec(`insert into public.audit_logs(actor_id,school_id,action,entity_type,metadata)
       values('${users.adminA}','${schools.first}','test.sanitized','test','{"password":"hidden","nested":{"token":"hidden","safe":"kept"}}')`);

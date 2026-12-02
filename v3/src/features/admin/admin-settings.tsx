@@ -13,10 +13,14 @@ export function AdminSettings({
   schoolId,
   initialThreshold,
   initialClassRankingNamesVisible,
+  canManageModules,
+  initialModules,
 }: {
   schoolId: string | null;
   initialThreshold: number;
   initialClassRankingNamesVisible: boolean;
+  canManageModules: boolean;
+  initialModules: Array<{ key: string; enabled: boolean; description: string }>;
 }) {
   const [threshold, setThreshold] = useState(String(initialThreshold));
   const [namesVisible, setNamesVisible] = useState(initialClassRankingNamesVisible);
@@ -45,7 +49,7 @@ export function AdminSettings({
     <div className="admin-settings">
       <header className="admin-page-head"><div><h1>Paramètres</h1><p>Les outils secondaires et les contrôles sensibles sont regroupés ici.</p></div></header>
       <section className="admin-settings-hub" aria-label="Sections des paramètres">
-        <Link href="/admin/students?status=archived"><ArchiveRestore aria-hidden="true" /><span><strong>Archives</strong><small>Restaurer les élèves, professeurs et classes archivés.</small></span><ChevronRight aria-hidden="true" /></Link>
+        <Link href="/admin/settings/archives"><ArchiveRestore aria-hidden="true" /><span><strong>Archives</strong><small>Restaurer les élèves, professeurs et classes archivés.</small></span><ChevronRight aria-hidden="true" /></Link>
         <Link href="/admin/communications"><MessageSquareText aria-hidden="true" /><span><strong>Communication</strong><small>Annonces, messages et rappels privés.</small></span><ChevronRight aria-hidden="true" /></Link>
         <Link href="/admin/system"><ShieldCheck aria-hidden="true" /><span><strong>Comptes et sécurité</strong><small>Accès, état de la plateforme et procédures d’exploitation.</small></span><ChevronRight aria-hidden="true" /></Link>
         <Link href="/admin/site"><SlidersHorizontal aria-hidden="true" /><span><strong>Modules complémentaires</strong><small>Contenus publics et outils administratifs secondaires.</small></span><ChevronRight aria-hidden="true" /></Link>
@@ -67,8 +71,37 @@ export function AdminSettings({
         <Button loading={busy === "ranking"} disabled={busy !== null} onClick={() => void saveClassRankingPrivacy()}>Enregistrer la confidentialité</Button>
       </section>
       <AdminAppearanceSettings />
+      <AdminModuleControls initialModules={initialModules} canManageModules={canManageModules} />
     </div>
   );
+}
+
+const moduleLabels: Record<string, string> = {
+  admin_communications: "Communication",
+  admin_parent_feedback: "Retours des familles",
+  admin_monitoring: "Suivi administratif",
+  admin_public_site: "Site public",
+  admin_governance: "Gouvernance",
+  admin_operations: "Opérations",
+  admin_resources: "Ressources",
+  admin_workforce: "Équipe",
+};
+
+function AdminModuleControls({ initialModules, canManageModules }: { initialModules: Array<{ key: string; enabled: boolean; description: string }>; canManageModules: boolean }) {
+  const [modules, setModules] = useState(initialModules);
+  const [busy, setBusy] = useState<string | null>(null);
+  const { showToast } = useToast();
+  async function updateModule(key: string, enabled: boolean) {
+    if (!canManageModules || busy) return;
+    setBusy(key);
+    const response = await fetch("/api/admin/modules", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, enabled }) });
+    const result = (await response.json().catch(() => null)) as { message?: string } | null;
+    setBusy(null);
+    if (!response.ok) return showToast({ title: result?.message ?? "Impossible d’enregistrer le module", tone: "info" });
+    setModules((current) => current.map((item) => item.key === key ? { ...item, enabled } : item));
+    showToast({ title: "Module mis à jour", tone: "success" });
+  }
+  return <section className="settings-compact"><h2>Modules complémentaires</h2><p>Ces réglages sont réservés à la direction et n’affectent pas les données existantes.</p><div className="admin-module-list">{modules.map((module) => <label key={module.key}><span><strong>{moduleLabels[module.key] ?? module.key}</strong><small>{module.description}</small></span><input type="checkbox" checked={module.enabled} disabled={!canManageModules || busy === module.key} onChange={(event) => void updateModule(module.key, event.target.checked)} /></label>)}</div>{!canManageModules ? <small>Seule la direction peut modifier ces modules.</small> : null}</section>;
 }
 
 function AdminAppearanceSettings() {

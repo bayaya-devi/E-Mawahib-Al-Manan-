@@ -38,6 +38,7 @@ export function AdminPeopleWorkspace({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState(initialStatus);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const rows = useMemo(
     () => filterAdminPeople(data.people, kind, query, filter, statusFilter),
     [data.people, kind, filter, query, statusFilter],
@@ -92,10 +93,27 @@ export function AdminPeopleWorkspace({
           <option value="all">Tous les statuts</option>
         </select>
       </div>
+      {kind === "student" ? (
+        <div className="admin-bulk-actions">
+          <span>{selectedStudentIds.length} élève{selectedStudentIds.length > 1 ? "s" : ""} sélectionné{selectedStudentIds.length > 1 ? "s" : ""}</span>
+          <BulkTransferDialog
+            classes={data.classes}
+            people={data.people}
+            selectedIds={selectedStudentIds}
+            onComplete={() => setSelectedStudentIds([])}
+          />
+        </div>
+      ) : null}
       {rows.length ? (
         <div className="admin-people-table" role="list">
           {rows.map((person) => (
-            <PersonRow key={person.id} person={person} data={data} />
+            <PersonRow
+              key={person.id}
+              person={person}
+              data={data}
+              selected={selectedStudentIds.includes(person.id)}
+              {...(kind === "student" ? { onSelectionChange: (checked: boolean) => setSelectedStudentIds((current) => checked ? [...new Set([...current, person.id])] : current.filter((id) => id !== person.id)) } : {})}
+            />
           ))}
         </div>
       ) : (
@@ -139,12 +157,17 @@ function StudentOverview({ data }: { data: AdminCommandData }) {
 function PersonRow({
   person,
   data,
+  selected = false,
+  onSelectionChange,
 }: {
   person: CommandPerson;
   data: AdminCommandData;
+  selected?: boolean;
+  onSelectionChange?: (checked: boolean) => void;
 }) {
   return (
     <article role="listitem">
+      {onSelectionChange ? <input className="admin-person-select" type="checkbox" checked={selected} aria-label={`Sélectionner ${person.name}`} onChange={(event) => onSelectionChange(event.target.checked)} /> : null}
       <span className="admin-person-avatar">{person.name.slice(0, 1)}</span>
       <div>
         <strong>{person.name}</strong>
@@ -167,6 +190,78 @@ function PersonRow({
       ) : null}
       <PersonDialog person={person} data={data} />
     </article>
+  );
+}
+
+function BulkTransferDialog({
+  classes,
+  people,
+  selectedIds,
+  onComplete,
+}: {
+  classes: AdminCommandData["classes"];
+  people: AdminCommandData["people"];
+  selectedIds: string[];
+  onComplete: () => void;
+}) {
+  const [destinationClassId, setDestinationClassId] = useState("");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { showToast } = useToast();
+  const router = useRouter();
+  const destinations = classes.filter((item) => item.status === "active");
+  const origins = Array.from(
+    new Set(
+      people
+        .filter((person) => selectedIds.includes(person.id))
+        .map((person) => person.className ?? "Sans classe active"),
+    ),
+  );
+
+  async function transfer() {
+    if (!destinationClassId || !selectedIds.length || busy) return;
+    setBusy(true);
+    const response = await fetch("/api/admin/classes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "bulk_transfer", studentIds: selectedIds, destinationClassId }),
+    });
+    const result = (await response.json().catch(() => null)) as { message?: string; moved?: number } | null;
+    setBusy(false);
+    if (!response.ok) {
+      showToast({ title: "Transfert impossible", description: result?.message ?? "Vérifiez la classe de destination.", tone: "info" });
+      return;
+    }
+    showToast({ title: "Transfert terminé", description: `${result?.moved ?? selectedIds.length} élève(s) transféré(s).`, tone: "success" });
+    setDestinationClassId("");
+    setOpen(false);
+    onComplete();
+    router.refresh();
+  }
+
+  return (
+    <Dialog
+      trigger={<Button variant="secondary" disabled={!selectedIds.length}>Transférer la sélection</Button>}
+      title="Transfert groupé d’élèves"
+      description={`${selectedIds.length} élève(s) seront transférés sans modifier leurs comptes, historiques, étoiles ou progression.`}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <div className="command-form">
+        <p className="command-form__hint">
+          Origine&nbsp;: {origins.join(", ") || "Aucune classe active"}.
+        </p>
+        <label>
+          Classe de destination
+          <select value={destinationClassId} onChange={(event) => setDestinationClassId(event.target.value)}>
+            <option value="">Choisir une classe</option>
+            {destinations.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.students} élève{item.students > 1 ? "s" : ""}</option>)}
+          </select>
+        </label>
+        <p className="command-form__hint">La capacité de la destination est contrôlée avant le transfert. Une erreur annule l’opération entière.</p>
+        <Button loading={busy} disabled={!destinationClassId || !selectedIds.length || busy} onClick={() => void transfer()}>Confirmer le transfert</Button>
+      </div>
+    </Dialog>
   );
 }
 

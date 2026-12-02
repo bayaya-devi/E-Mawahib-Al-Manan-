@@ -735,15 +735,20 @@ export async function getAdminCommandData(): Promise<AdminCommandData> {
   }
 }
 
-export async function getAdminSettingsData(): Promise<{ schoolId: string | null; financeThreshold: number; classRankingNamesVisible: boolean }> {
-  if (process.env.NEXT_PUBLIC_APP_ENV === "test") return { schoolId: null, financeThreshold: 0, classRankingNamesVisible: true };
+export async function getAdminSettingsData(): Promise<{ schoolId: string | null; financeThreshold: number; classRankingNamesVisible: boolean; canManageModules: boolean; modules: Array<{ key: string; enabled: boolean; description: string }> }> {
+  if (process.env.NEXT_PUBLIC_APP_ENV === "test") return { schoolId: null, financeThreshold: 0, classRankingNamesVisible: true, canManageModules: false, modules: [] };
   const client = await createClient();
   const { data: auth } = await client.auth.getUser();
-  if (!auth.user) return { schoolId: null, financeThreshold: 0, classRankingNamesVisible: true };
+  if (!auth.user) return { schoolId: null, financeThreshold: 0, classRankingNamesVisible: true, canManageModules: false, modules: [] };
   const membership = await client.from("school_memberships").select("school_id").eq("user_id", auth.user.id).eq("status", "active").limit(1).maybeSingle();
-  if (!membership.data?.school_id) return { schoolId: null, financeThreshold: 0, classRankingNamesVisible: true };
-  const settings = await client.from("admin_school_settings").select("finance_alert_threshold,show_student_class_ranking_names").eq("school_id", membership.data.school_id).maybeSingle();
-  return { schoolId: membership.data.school_id, financeThreshold: Number(settings.data?.finance_alert_threshold ?? 0), classRankingNamesVisible: settings.data?.show_student_class_ranking_names ?? true };
+  if (!membership.data?.school_id) return { schoolId: null, financeThreshold: 0, classRankingNamesVisible: true, canManageModules: false, modules: [] };
+  const moduleKeys = ["admin_communications", "admin_parent_feedback", "admin_monitoring", "admin_public_site", "admin_governance", "admin_operations", "admin_resources", "admin_workforce"];
+  const [settings, roles, modules] = await Promise.all([
+    client.from("admin_school_settings").select("finance_alert_threshold,show_student_class_ranking_names").eq("school_id", membership.data.school_id).maybeSingle(),
+    client.from("user_roles").select("role").eq("user_id", auth.user.id),
+    client.from("feature_flags").select("key,enabled,description").in("key", moduleKeys),
+  ]);
+  return { schoolId: membership.data.school_id, financeThreshold: Number(settings.data?.finance_alert_threshold ?? 0), classRankingNamesVisible: settings.data?.show_student_class_ranking_names ?? true, canManageModules: (roles.data ?? []).some((row) => row.role === "direction"), modules: modules.data ?? [] };
 }
 
 function countBy(values: readonly string[]): Map<string, number> {
