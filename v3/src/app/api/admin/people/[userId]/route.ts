@@ -19,6 +19,7 @@ const payloadSchema = z.object({
   canLeaveAlone: z.boolean().optional(),
   dateOfBirth: z.string().max(20).optional(),
   ageCategory: z.enum(["CHILD_5_8", "TEEN_9_18", "ADULT_19_PLUS"]).nullable().optional(),
+  financialSiblingRank: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).nullable().optional(),
   identityDocumentReceived: z.boolean().optional(),
   birthCertificateReceived: z.boolean().optional(),
   guardianIdentityReceived: z.boolean().optional(),

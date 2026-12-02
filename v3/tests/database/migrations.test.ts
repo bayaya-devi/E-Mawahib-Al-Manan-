@@ -1325,6 +1325,56 @@ describe("V3 migrations and RLS", () => {
     expect(salaryLedger.rows).toEqual([{ count: 1, amount: 1750 }]);
   });
 
+  it("applies only an administrator-confirmed sibling rank to future student fees", async () => {
+    await database.exec(`
+      insert into public.student_digital_files(student_id,school_id,monthly_fee,updated_by)
+      values('${users.studentA}','${schools.first}',100,'${users.adminA}')
+      on conflict(student_id) do update set monthly_fee=excluded.monthly_fee,financial_sibling_rank=null;
+    `);
+    await runAsUser(users.adminA, `select public.admin_set_student_financial_sibling_rank('${users.studentA}',3::smallint)`);
+    const reduced = await database.query<{ rank: number; fee: number }>(`
+      select financial_sibling_rank::integer rank,monthly_fee::integer fee
+      from public.student_digital_files where student_id='${users.studentA}'
+    `);
+    expect(reduced.rows).toEqual([{ rank: 3, fee: 50 }]);
+    await runAsUser(users.adminA, `select public.admin_set_student_financial_sibling_rank('${users.studentA}',1::smallint)`);
+    const standard = await database.query<{ rank: number; fee: number }>(`
+      select financial_sibling_rank::integer rank,monthly_fee::integer fee
+      from public.student_digital_files where student_id='${users.studentA}'
+    `);
+    expect(standard.rows).toEqual([{ rank: 1, fee: 100 }]);
+  });
+
+  it("requires and records an exact manual salary allocation for a multi-class teacher", async () => {
+    const additionalClass = "20000000-0000-4000-8000-000000000005";
+    await database.exec(`
+      insert into public.classes(id,school_id,name,status)
+      values('${additionalClass}','${schools.first}','Salary allocation class','active');
+      insert into public.class_teacher_assignments(class_id,teacher_id,status)
+      values('${additionalClass}','${users.teacherA}','active');
+    `);
+    await expect(runAsUser(users.adminA, `
+      select public.admin_record_teacher_salary_with_allocations('${users.teacherA}','2026-10-01',1000,'2026-10-05','October',null)
+    `)).rejects.toThrow(/salary_allocation_required/);
+    await runAsUser(users.adminA, `
+      select public.admin_record_teacher_salary_with_allocations(
+        '${users.teacherA}','2026-10-01',1000,'2026-10-05','October',
+        '[{"classId":"${classes.first}","amount":700},{"classId":"${additionalClass}","amount":300}]'::jsonb
+      )
+    `);
+    const allocations = await database.query<{ class_id: string; amount: number }>(`
+      select a.class_id,a.amount::numeric::float8 amount
+      from public.finance_class_allocations a
+      join public.finance_transactions t on t.id=a.transaction_id
+      where t.teacher_id='${users.teacherA}' and t.occurred_on='2026-10-05'
+      order by a.class_id
+    `);
+    expect(allocations.rows).toEqual([
+      { class_id: classes.first, amount: 700 },
+      { class_id: additionalClass, amount: 300 },
+    ]);
+  });
+
   it("records idempotent manual finance, preserves reversals, and scopes recurring charges", async () => {
     const manualKey = "93000000-0000-4000-8000-000000000001";
     const manualSql = `select public.admin_record_manual_finance('${schools.first}','income','donation',250,'2026-11-01','Donation','${classes.first}','cash','direct','${manualKey}') as id`;
@@ -1364,7 +1414,11 @@ describe("V3 migrations and RLS", () => {
     const allocations = await database.query<{ amount: number }>(`select amount::numeric::float8 amount from public.finance_class_allocations where transaction_id='${transaction[0]?.id}' order by class_id`);
     expect(allocations.rows).toHaveLength(activeClasses.rows[0]?.count ?? 0);
     expect(allocations.rows.reduce((sum, allocation) => sum + allocation.amount, 0)).toBeCloseTo(100.01, 2);
-    expect(Math.max(...allocations.rows.map((allocation) => allocation.amount)) - Math.min(...allocations.rows.map((allocation) => allocation.amount))).toBeLessThanOrEqual(0.01);
+    const allocationSpreadInCentimes = Math.round(
+      (Math.max(...allocations.rows.map((allocation) => allocation.amount))
+        - Math.min(...allocations.rows.map((allocation) => allocation.amount))) * 100,
+    );
+    expect(allocationSpreadInCentimes).toBeLessThanOrEqual(1);
   });
 
   it("accepts a zero fee as an exemption without creating fake revenue", async () => {

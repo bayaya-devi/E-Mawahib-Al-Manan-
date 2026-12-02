@@ -1768,6 +1768,21 @@ export type Database = {
         };
         Returns: string;
       };
+      admin_record_teacher_salary_with_allocations: {
+        Args: {
+          target_teacher_id: string;
+          target_period_month: string;
+          target_amount: number;
+          target_paid_on: string;
+          target_note?: string | null;
+          target_allocations?: Json | null;
+        };
+        Returns: string;
+      };
+      admin_set_student_financial_sibling_rank: {
+        Args: { target_student_id: string; target_rank: number | null };
+        Returns: undefined;
+      };
       admin_set_finance_threshold: {
         Args: { target_school_id: string; target_amount: number };
         Returns: undefined;

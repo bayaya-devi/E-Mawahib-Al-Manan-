@@ -19,6 +19,7 @@ export type PersonFormPayload = {
   canLeaveAlone?: boolean | undefined;
   dateOfBirth?: string | undefined;
   ageCategory?: "CHILD_5_8" | "TEEN_9_18" | "ADULT_19_PLUS" | null | undefined;
+  financialSiblingRank?: 1 | 2 | 3 | 4 | null | undefined;
   identityDocumentReceived?: boolean | undefined;
   birthCertificateReceived?: boolean | undefined;
   guardianIdentityReceived?: boolean | undefined;
@@ -90,6 +91,14 @@ export async function savePersonFromAdmin(
       target_category: input.ageCategory,
     });
     if (category.error) return { ok: false as const, message: "تعذر حفظ الفئة العمرية." };
+  }
+
+  if (role === "student" && input.financialSiblingRank !== undefined) {
+    const rank = await client.rpc("admin_set_student_financial_sibling_rank", {
+      target_student_id: targetUserId,
+      target_rank: input.financialSiblingRank,
+    });
+    if (rank.error) return { ok: false as const, message: "تعذر حفظ الترتيب المالي للأسرة." };
   }
 
   if (role === "teacher") {

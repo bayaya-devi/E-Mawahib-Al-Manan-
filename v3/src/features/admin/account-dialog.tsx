@@ -28,6 +28,7 @@ export function AccountDialog({
     classId: string;
     teacherId: string;
     ageCategory: string;
+    financialSiblingRank: string;
   } & Record<string, string>;
   const [role, setRole] = useState<DatabaseAppRole>(defaultRole ?? "student");
   const [form, setForm] = useState<AccountForm>({
@@ -41,6 +42,7 @@ export function AccountDialog({
     classId: "",
     teacherId: "",
     ageCategory: "",
+    financialSiblingRank: "",
   });
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -102,6 +104,7 @@ export function AccountDialog({
           canLeaveAlone: form.canLeaveAlone === "true",
           dateOfBirth: form.dateOfBirth ?? "",
           ageCategory: form.ageCategory || null,
+          financialSiblingRank: form.financialSiblingRank ? Number(form.financialSiblingRank) as 1 | 2 | 3 | 4 : null,
           identityDocumentReceived: form.identity === "true",
           birthCertificateReceived: form.birth === "true",
           guardianIdentityReceived: form.guardianIdentity === "true",
@@ -122,7 +125,7 @@ export function AccountDialog({
       }
       showToast({ title: "Compte et dossier créés", tone: "success" });
       setOpen(false);
-      setForm({ firstName: "", lastName: "", login: "", temporaryPassword: "", gender: "unspecified", monthlyAmount: "0", classIds: "", classId: "", teacherId: "", ageCategory: "" });
+      setForm({ firstName: "", lastName: "", login: "", temporaryPassword: "", gender: "unspecified", monthlyAmount: "0", classIds: "", classId: "", teacherId: "", ageCategory: "", financialSiblingRank: "" });
       router.refresh();
     } catch {
       showToast({ title: "Connexion au service impossible. Réessayez.", tone: "info" });
@@ -187,6 +190,28 @@ export function AccountDialog({
                 <option value="female">Fille</option>
               </select>
             </label>
+            {role === "student" ? (
+              <label>
+                Rang financier de fratrie
+                <select
+                  value={form.financialSiblingRank}
+                  onChange={(e) => {
+                    const rank = e.target.value;
+                    setForm((current) => ({
+                      ...current,
+                      financialSiblingRank: rank,
+                      monthlyAmount: rank === "1" || rank === "2" ? "100" : rank === "3" || rank === "4" ? "50" : current.monthlyAmount,
+                    }));
+                  }}
+                >
+                  <option value="">Décision manuelle / hors règle</option>
+                  <option value="1">1er enfant — 100 DH</option>
+                  <option value="2">2e enfant — 100 DH</option>
+                  <option value="3">3e enfant — 50 DH</option>
+                  <option value="4">4e enfant — 50 DH</option>
+                </select>
+              </label>
+            ) : null}
             <label>
               {role === "teacher"
                 ? "Rémunération mensuelle convenue"

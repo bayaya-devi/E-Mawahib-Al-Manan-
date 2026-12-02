@@ -13,6 +13,7 @@ const requestSchema = z.discriminatedUnion("kind", [
     amount: z.number().finite().min(0),
     paidOn: z.string().date(),
     note: z.string().trim().max(1000).nullable(),
+    allocations: z.array(z.object({ classId: z.string().uuid(), amount: z.number().finite().positive() })).max(50).nullable().optional(),
   }),
   z.object({
     kind: z.literal("teacher_salary"),
@@ -60,12 +61,13 @@ export async function POST(request: Request) {
       target_paid_on: payload.paidOn,
       target_note: payload.note,
     });
-  else if (payload.kind === "teacher_salary") result = await client.rpc("admin_record_teacher_salary", {
+  else if (payload.kind === "teacher_salary") result = await client.rpc("admin_record_teacher_salary_with_allocations", {
       target_teacher_id: payload.teacherId,
       target_period_month: `${payload.month}-01`,
       target_amount: payload.amount,
       target_paid_on: payload.paidOn,
       target_note: payload.note,
+      target_allocations: payload.allocations ?? null,
     });
   else if (payload.kind === "manual") result = await client.rpc("admin_record_manual_finance", {
     target_school_id: payload.schoolId, target_direction: payload.direction, target_category: payload.category, target_amount: payload.amount,

@@ -696,7 +696,7 @@ function PersonDialog({
         <Button loading={busy} onClick={() => void save()}>
           حفظ التعديلات
         </Button>
-        <PaymentDialog person={person} />
+        <PaymentDialog person={person} classes={data.classes} />
         <CredentialsDialog person={person} />
         <AccountStatusControls
           userId={person.id}
@@ -792,12 +792,16 @@ function CredentialsDialog({ person }: { person: CommandPerson }) {
   );
 }
 
-function PaymentDialog({ person }: { person: CommandPerson }) {
+function PaymentDialog({ person, classes }: { person: CommandPerson; classes: AdminCommandData["classes"] }) {
   const now = localDateInputValue();
   const [month, setMonth] = useState(now.slice(0, 7));
   const [amount, setAmount] = useState(String(person.monthlyAmount ?? 0));
   const [date, setDate] = useState(now);
   const [note, setNote] = useState("");
+  const assignedClasses = person.role === "teacher" ? classes.filter((item) => person.classIds.includes(item.id)) : [];
+  const [allocations, setAllocations] = useState<Record<string, string>>({});
+  const allocationTotal = Object.values(allocations).reduce((sum, value) => sum + (Number(value) || 0), 0);
+  const allocationMismatch = person.role === "teacher" && assignedClasses.length > 1 && Math.abs(allocationTotal - Number(amount)) > 0.004;
   const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
   const router = useRouter();
@@ -815,6 +819,9 @@ function PaymentDialog({ person }: { person: CommandPerson }) {
         amount: Number(amount),
         paidOn: date,
         note: note || null,
+        allocations: person.role === "teacher" && assignedClasses.length > 1
+          ? assignedClasses.map((item) => ({ classId: item.id, amount: Number(allocations[item.id] ?? 0) }))
+          : null,
       }),
     });
     const result = (await response.json().catch(() => null)) as {
@@ -851,6 +858,18 @@ function PaymentDialog({ person }: { person: CommandPerson }) {
             onChange={(e) => setMonth(e.target.value)}
           />
         </label>
+        {person.role === "teacher" && assignedClasses.length > 1 ? (
+          <fieldset className="admin-checks">
+            <legend>Répartition manuelle par classe</legend>
+            {assignedClasses.map((item) => (
+              <label key={item.id}>
+                {item.name}
+                <input type="number" min="0" step="0.01" value={allocations[item.id] ?? ""} onChange={(event) => setAllocations((current) => ({ ...current, [item.id]: event.target.value }))} />
+              </label>
+            ))}
+            <small>Total : {allocationTotal.toFixed(2)} DH</small>
+          </fieldset>
+        ) : null}
         <label>
           المبلغ الفعلي
           <input
@@ -875,7 +894,7 @@ function PaymentDialog({ person }: { person: CommandPerson }) {
         </label>
         <Button
           loading={busy}
-          disabled={Number(amount) < 0}
+          disabled={Number(amount) < 0 || allocationMismatch}
           onClick={() => void submit()}
         >
           تأكيد العملية
