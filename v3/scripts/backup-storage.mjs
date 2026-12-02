@@ -1,11 +1,18 @@
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
 const [outputDirectory] = process.argv.slice(2);
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+let key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const apiKeysFile = process.env.SUPABASE_API_KEYS_FILE;
+if (!key && apiKeysFile) {
+  const response = await readFile(apiKeysFile, "utf8");
+  const payload = JSON.parse(response.slice(response.indexOf("[")));
+  key = payload.find((entry) => entry.name === "service_role")?.api_key;
+  await rm(apiKeysFile, { force: true });
+}
 if (!outputDirectory || !url || !key) throw new Error("output directory, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required");
 const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 await mkdir(path.join(outputDirectory, "storage"), { recursive: true });

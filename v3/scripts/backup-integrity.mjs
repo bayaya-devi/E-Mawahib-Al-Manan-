@@ -1,8 +1,13 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 
 const [command, archivePath, sidecarPath] = process.argv.slice(2);
-const key = process.env.BACKUP_INTEGRITY_KEY;
+let key = process.env.BACKUP_INTEGRITY_KEY;
+const keyFile = process.env.BACKUP_INTEGRITY_KEY_FILE;
+if (!key && keyFile) {
+  key = (await readFile(keyFile, "utf8")).trim();
+  await rm(keyFile, { force: true });
+}
 
 if (!key || key.length < 32) throw new Error("BACKUP_INTEGRITY_KEY must contain at least 32 characters");
 if (!archivePath || !sidecarPath || !["sign", "verify"].includes(command ?? "")) throw new Error("Usage: backup-integrity.mjs <sign|verify> <archive> <sidecar>");
