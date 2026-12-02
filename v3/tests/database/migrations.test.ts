@@ -1356,6 +1356,17 @@ describe("V3 migrations and RLS", () => {
     expect(ledger.rows).toEqual([{ class_id: classes.first, allocation_kind: "direct" }]);
   });
 
+  it("splits a future common expense equally and preserves every centime", async () => {
+    const thirdClass = "20000000-0000-4000-8000-000000000004";
+    await database.exec(`insert into public.classes(id,school_id,name,status) values('${thirdClass}','${schools.first}','Third class','active')`);
+    const activeClasses = await database.query<{ count: number }>(`select count(*)::integer count from public.classes where school_id='${schools.first}' and status='active'`);
+    const transaction = await asUser<{ id: string }>(users.adminA, `select public.admin_record_manual_finance('${schools.first}','expense','rent',100.01,'2026-12-10','Common rent',null,'bank','common','94000000-0000-4000-8000-000000000001') as id`);
+    const allocations = await database.query<{ amount: number }>(`select amount::numeric::float8 amount from public.finance_class_allocations where transaction_id='${transaction[0]?.id}' order by class_id`);
+    expect(allocations.rows).toHaveLength(activeClasses.rows[0]?.count ?? 0);
+    expect(allocations.rows.reduce((sum, allocation) => sum + allocation.amount, 0)).toBeCloseTo(100.01, 2);
+    expect(Math.max(...allocations.rows.map((allocation) => allocation.amount)) - Math.min(...allocations.rows.map((allocation) => allocation.amount))).toBeLessThanOrEqual(0.01);
+  });
+
   it("accepts a zero fee as an exemption without creating fake revenue", async () => {
     await database.exec(`update public.student_digital_files set monthly_fee=0,payment_required=false where student_id='${users.studentA}'`);
     await runAsUser(users.adminA, `select public.admin_record_student_payment('${users.studentA}','2026-10-01',0,'2026-10-01','Exempt')`);

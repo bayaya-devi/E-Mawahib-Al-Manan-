@@ -10,13 +10,18 @@ import type {
   ReactNode,
   SelectHTMLAttributes,
 } from "react";
+import { forwardRef } from "react";
 
 import { cn } from "@/lib/ui/cn";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 type ButtonSize = "sm" | "md" | "icon";
 
-export function Button({
+export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  loading?: boolean;
+}>(function Button({
   className,
   variant = "primary",
   size = "md",
@@ -24,13 +29,10 @@ export function Button({
   children,
   disabled,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: ButtonVariant;
-  size?: ButtonSize;
-  loading?: boolean;
-}) {
+}, ref) {
   return (
     <button
+      ref={ref}
       className={cn("ui-button", `ui-button--${variant}`, `ui-button--${size}`, className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
@@ -40,7 +42,7 @@ export function Button({
       {children}
     </button>
   );
-}
+});
 
 export function ButtonLink({
   className,

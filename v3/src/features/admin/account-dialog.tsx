@@ -133,10 +133,10 @@ export function AccountDialog({
   return (
     <Dialog
       trigger={
-        <Button>
+        <button type="button" className="ui-button ui-button--primary ui-button--md">
           <UserPlus size={18} />
           {role === "teacher" ? "Ajouter un professeur" : "Ajouter un élève"}
-        </Button>
+        </button>
       }
       title={role === "teacher" ? "Ajouter un professeur" : "Ajouter un élève"}
       description="Identité, dossier et compte de connexion dans un même parcours."

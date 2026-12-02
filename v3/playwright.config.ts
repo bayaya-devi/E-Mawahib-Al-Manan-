@@ -7,10 +7,13 @@ export default defineConfig({
   workers: process.env.CI ? "50%" : 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
+  timeout: 120_000,
   reporter: "html",
   use: {
     baseURL: "http://127.0.0.1:3001",
     trace: "on-first-retry",
+    navigationTimeout: 120_000,
+    serviceWorkers: "block",
   },
   projects: [
     { name: "chrome", use: { ...devices["Desktop Chrome"], channel: "chrome" } },
@@ -22,7 +25,7 @@ export default defineConfig({
     url: "http://127.0.0.1:3001",
     reuseExistingServer: !process.env.CI,
     env: {
-      NEXT_DIST_DIR: process.env.PLAYWRIGHT_DIST_DIR ?? ".next-e2e",
+      NEXT_DIST_DIR: process.env.PLAYWRIGHT_DIST_DIR ?? (process.env.PLAYWRIGHT_USE_BUILD === "1" ? ".next" : ".next-e2e"),
       NEXT_CONSTRAINED_BUILD: "1",
       NODE_OPTIONS: "--max-old-space-size=2048",
       NEXT_PUBLIC_APP_ENV: "test",

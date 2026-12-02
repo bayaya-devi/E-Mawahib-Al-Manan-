@@ -1,0 +1,46 @@
+name: Admin 2027 validation
+
+on:
+  push:
+    branches: [codex/admin-2027]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_PUBLIC_APP_ENV: test
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: test-publishable-key-with-safe-length
+      SUPABASE_SERVICE_ROLE_KEY: test-service-role-key-with-safe-length
+      INTERACTION_HMAC_KEY: test-interaction-hmac-key-000000000000
+      AUTH_INTERNAL_EMAIL_DOMAIN: accounts.test.invalid
+      APP_BASE_URL: http://127.0.0.1:3001
+      PLAYWRIGHT_USE_BUILD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run security:secrets
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:run
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/e2e/admin-navigation-2027.spec.ts tests/e2e/admin-command.spec.ts --project=chrome
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-2027-playwright
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore

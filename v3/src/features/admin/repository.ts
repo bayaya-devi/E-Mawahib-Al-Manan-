@@ -86,6 +86,7 @@ export async function getAdminCommandData(): Promise<AdminCommandData> {
       tasks,
       inventory,
       finance,
+      financeAllocations,
       recurringCharges,
       payments,
       settings,
@@ -186,6 +187,9 @@ export async function getAdminCommandData(): Promise<AdminCommandData> {
         .eq("school_id", schoolId)
         .order("occurred_on", { ascending: false })
         .limit(5000),
+      client
+        .from("finance_class_allocations")
+        .select("transaction_id,class_id,amount"),
       client
         .from("recurring_charges")
         .select("id,title,category,amount,due_day,class_id,allocation_kind,active,starts_on,ends_on")
@@ -651,9 +655,10 @@ export async function getAdminCommandData(): Promise<AdminCommandData> {
       classFinance: classes.map((classroom) => {
         const rows = (finance.data ?? []).filter((row) => row.class_id === classroom.id);
         const income = rows.filter((row) => row.direction === "income").reduce((sum, row) => sum + Number(row.amount), 0);
-        const directExpense = rows.filter((row) => row.direction === "expense").reduce((sum, row) => sum + Number(row.amount), 0);
+        const directExpense = rows.filter((row) => row.direction === "expense" && row.allocation_kind !== "common").reduce((sum, row) => sum + Number(row.amount), 0);
+        const commonShare = (financeAllocations.data ?? []).filter((allocation) => allocation.class_id === classroom.id && (finance.data ?? []).some((transaction) => transaction.id === allocation.transaction_id && transaction.allocation_kind === "common" && transaction.direction === "expense")).reduce((sum, allocation) => sum + Number(allocation.amount), 0);
         const teacherId = classroom.teacherId;
-        return { classId: classroom.id, className: classroom.name, teacherName: teacherId ? names.get(teacherId) ?? null : null, students: classroom.students, income, directExpense, commonShare: 0, result: income-directExpense };
+        return { classId: classroom.id, className: classroom.name, teacherName: teacherId ? names.get(teacherId) ?? null : null, students: classroom.students, income, directExpense, commonShare, result: income-directExpense-commonShare };
       }),
       scheduledNow,
       payments: (payments.data ?? []).map((row) => ({
