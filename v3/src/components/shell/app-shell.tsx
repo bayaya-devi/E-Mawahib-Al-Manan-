@@ -230,8 +230,9 @@ export function AppShell({ kind, children }: { kind: ShellKind; children: ReactN
 
 function AdminNavLink({ item, active }: { item: NavItem; active: boolean }) {
   const Icon = item.icon;
+  const router = useRouter();
   return (
-    <Link className={cn("admin-float-nav__link", active && "is-active")} href={item.href} prefetch={false} aria-label={item.label} aria-current={active ? "page" : undefined} title={item.label}>
+    <Link className={cn("admin-float-nav__link", active && "is-active")} href={item.href} prefetch={false} onMouseEnter={() => router.prefetch(item.href)} onFocus={() => router.prefetch(item.href)} onTouchStart={() => router.prefetch(item.href)} aria-label={item.label} aria-current={active ? "page" : undefined} title={item.label}>
       <Icon aria-hidden="true" size={20} strokeWidth={active ? 2.35 : 1.8} />
     </Link>
   );
@@ -239,8 +240,9 @@ function AdminNavLink({ item, active }: { item: NavItem; active: boolean }) {
 
 function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean; onNavigate?: () => void }) {
   const Icon = item.icon;
+  const router = useRouter();
   return (
-    <Link className={cn("app-nav-link", active && "is-active")} href={item.href} prefetch={false} aria-label={item.label} aria-current={active ? "page" : undefined} title={item.label} {...(onNavigate ? { onClick: onNavigate } : {})}>
+    <Link className={cn("app-nav-link", active && "is-active")} href={item.href} prefetch={false} onMouseEnter={() => router.prefetch(item.href)} onFocus={() => router.prefetch(item.href)} onTouchStart={() => router.prefetch(item.href)} aria-label={item.label} aria-current={active ? "page" : undefined} title={item.label} {...(onNavigate ? { onClick: onNavigate } : {})}>
       <Icon aria-hidden="true" size={21} strokeWidth={active ? 2.4 : 1.8} />
       <span>{item.label}</span>
     </Link>

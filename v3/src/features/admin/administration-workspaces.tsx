@@ -89,7 +89,6 @@ export function AdminPeopleWorkspace({
           <option value="active">Comptes actifs</option>
           <option value="pending">En attente</option>
           <option value="suspended">Comptes suspendus</option>
-          <option value="archived">Archives</option>
           <option value="all">Tous les statuts</option>
         </select>
       </div>

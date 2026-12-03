@@ -49,17 +49,13 @@ describe("filterAdminPeople", () => {
     person({ id: "teacher", role: "teacher", status: "archived" }),
   ];
 
-  it("shows active accounts by default and exposes archived accounts explicitly", () => {
+  it("shows active accounts by default and never reintroduces archives", () => {
     expect(
       filterAdminPeople(people, "student", "", "all", "active").map(
         ({ id }) => id,
       ),
     ).toEqual(["active"]);
-    expect(
-      filterAdminPeople(people, "student", "", "all", "archived").map(
-        ({ id }) => id,
-      ),
-    ).toEqual(["archived"]);
+    expect(filterAdminPeople(people, "student", "", "all", "all").map(({ id }) => id)).toEqual(["active", "suspended"]);
   });
 
   it("keeps role, class, and search filters when all statuses are requested", () => {
@@ -71,6 +67,6 @@ describe("filterAdminPeople", () => {
         "class:class-a",
         "all",
       ).map(({ id }) => id),
-    ).toEqual(["active", "archived", "suspended"]);
+    ).toEqual(["active", "suspended"]);
   });
 });

@@ -40,6 +40,119 @@ const empty: AdminCommandData = {
   parentFeedback: [],
 };
 
+/**
+ * Loads the data needed by the operational directories without fetching every
+ * financial, pedagogical and audit history.  The previous all-in-one loader is
+ * intentionally retained for the specialised legacy workspaces below.
+ */
+export async function getAdminDirectoryData(options: { archives?: boolean } = {}): Promise<AdminCommandData> {
+  if (process.env.NEXT_PUBLIC_APP_ENV === "test") return empty;
+  try {
+    const client = await createClient();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) return empty;
+    const { data: membership } = await client
+      .from("school_memberships")
+      .select("school_id")
+      .eq("user_id", auth.user.id)
+      .eq("status", "active")
+      .limit(1)
+      .maybeSingle();
+    const schoolId = membership?.school_id;
+    if (!schoolId) return empty;
+
+    const [schoolResult, memberResult, classResult] = await Promise.all([
+      client.from("schools").select("id,name").eq("id", schoolId).maybeSingle(),
+      client.from("school_memberships").select("user_id").eq("school_id", schoolId),
+      client
+        .from("classes")
+        .select("id,name,level,capacity,status,schedule_text")
+        .eq("school_id", schoolId)
+        .eq("status", options.archives ? "archived" : "active"),
+    ]);
+    const memberIds = (memberResult.data ?? []).map((row) => row.user_id);
+    if (!memberIds.length) return { ...empty, school: schoolResult.data };
+
+    const profileQuery = client
+      .from("profiles")
+      .select("id,first_name,last_name,display_name,status,deleted_at")
+      .in("id", memberIds)
+      .order("display_name");
+    if (options.archives) profileQuery.eq("status", "archived");
+    else profileQuery.eq("status", "active").is("deleted_at", null);
+
+    const [profiles, roles, studentProfiles, teacherProfiles, studentFiles, enrollments, assignments, schedules] = await Promise.all([
+      profileQuery,
+      client.from("user_roles").select("user_id,role").in("user_id", memberIds),
+      client.from("student_profiles").select("user_id,date_of_birth,age_category,gender,accessibility_notes").in("user_id", memberIds),
+      client.from("teacher_profiles").select("user_id,gender,phone,email,monthly_salary").in("user_id", memberIds),
+      client.from("student_digital_files").select("student_id,guardian_name,guardian_phone,guardian_secondary_phone,can_leave_alone,monthly_fee,identity_document_received,birth_certificate_received,guardian_identity_received,medical_or_accessibility_notes").in("student_id", memberIds),
+      client.from("class_enrollments").select("class_id,student_id,status").eq("status", "active"),
+      client.from("class_teacher_assignments").select("class_id,teacher_id,status").eq("status", "active"),
+      client.from("class_schedule_slots").select("id,class_id,day_of_week,starts_at,ends_at,room").order("day_of_week").order("starts_at"),
+    ]);
+
+    const roleMap = new Map((roles.data ?? []).map((row) => [row.user_id, row.role]));
+    const classRows = classResult.data ?? [];
+    const classNames = new Map(classRows.map((row) => [row.id, row.name]));
+    const enrollmentByStudent = new Map((enrollments.data ?? []).map((row) => [row.student_id, row.class_id]));
+    const teacherIdsByClass = new Map<string, string[]>();
+    const classIdsByTeacher = new Map<string, string[]>();
+    for (const row of assignments.data ?? []) {
+      teacherIdsByClass.set(row.class_id, [...(teacherIdsByClass.get(row.class_id) ?? []), row.teacher_id]);
+      classIdsByTeacher.set(row.teacher_id, [...(classIdsByTeacher.get(row.teacher_id) ?? []), row.class_id]);
+    }
+    const studentMap = new Map((studentProfiles.data ?? []).map((row) => [row.user_id, row]));
+    const teacherMap = new Map((teacherProfiles.data ?? []).map((row) => [row.user_id, row]));
+    const fileMap = new Map((studentFiles.data ?? []).map((row) => [row.student_id, row]));
+    const people: CommandPerson[] = (profiles.data ?? [])
+      .map((row): CommandPerson | null => {
+        const role = roleMap.get(row.id);
+        if (!role) return null;
+        const classIds = role === "teacher" ? (classIdsByTeacher.get(row.id) ?? []) : [];
+        const classId = role === "student" ? (enrollmentByStudent.get(row.id) ?? null) : (classIds[0] ?? null);
+        const student = studentMap.get(row.id);
+        const teacher = teacherMap.get(row.id);
+        const file = fileMap.get(row.id);
+        return {
+          id: row.id, name: row.display_name, firstName: row.first_name, lastName: row.last_name, role, status: row.status, deletedAt: row.deleted_at,
+          classId, className: role === "teacher" ? classIds.map((id) => classNames.get(id)).filter(Boolean).join("، ") || null : (classNames.get(classId ?? "") ?? null), classIds,
+          age: ageFrom(student?.date_of_birth ?? null), gender: (student?.gender ?? teacher?.gender ?? null) as CommandPerson["gender"], phone: teacher?.phone ?? file?.guardian_phone ?? null, email: teacher?.email ?? null,
+          monthlyAmount: role === "teacher" ? Number(teacher?.monthly_salary ?? 0) : role === "student" ? Number(file?.monthly_fee ?? 0) : null,
+          guardianName: file?.guardian_name ?? null, guardianPhone: file?.guardian_phone ?? null, guardianSecondaryPhone: file?.guardian_secondary_phone ?? null, canLeaveAlone: file?.can_leave_alone ?? false,
+          dateOfBirth: student?.date_of_birth ?? null, ageCategory: student?.age_category ?? null, identityDocumentReceived: file?.identity_document_received ?? false,
+          birthCertificateReceived: file?.birth_certificate_received ?? false, guardianIdentityReceived: file?.guardian_identity_received ?? false,
+          accessibilityNotes: student?.accessibility_notes ?? file?.medical_or_accessibility_notes ?? null, teacherIds: classId ? (teacherIdsByClass.get(classId) ?? []) : [],
+          absences: 0, late: 0, mastered: 0, lastActivity: null,
+        } satisfies CommandPerson;
+      })
+      .filter((person): person is CommandPerson => person !== null);
+    const classStudentCounts = countBy((enrollments.data ?? []).map((row) => row.class_id));
+    const classTeacherCounts = countBy((assignments.data ?? []).map((row) => row.class_id));
+    const classes = classRows.map((row) => ({
+      id: row.id, name: row.name, level: row.level, capacity: row.capacity, status: row.status,
+      students: classStudentCounts.get(row.id) ?? 0, teachers: classTeacherCounts.get(row.id) ?? 0,
+      teacherId: (assignments.data ?? []).find((item) => item.class_id === row.id)?.teacher_id ?? null,
+      studentIds: (enrollments.data ?? []).filter((item) => item.class_id === row.id).map((item) => item.student_id), scheduleText: row.schedule_text,
+      schedule: (schedules.data ?? []).filter((item) => item.class_id === row.id).map((item) => ({ id: item.id, dayOfWeek: item.day_of_week, startsAt: item.starts_at, endsAt: item.ends_at, room: item.room })),
+    }));
+    return {
+      ...empty,
+      school: schoolResult.data,
+      people,
+      classes,
+      metrics: [
+        { key: "students", label: "الطلاب النشطون", value: people.filter((person) => person.role === "student").length },
+        { key: "teachers", label: "الأساتذة النشطون", value: people.filter((person) => person.role === "teacher").length },
+        { key: "classes", label: "الأقسام", value: classes.length },
+      ],
+    };
+  } catch (error) {
+    logServerError("ADMIN_DIRECTORY_LOAD_FAILED", error);
+    return empty;
+  }
+}
+
 export async function getAdminCommandData(): Promise<AdminCommandData> {
   if (process.env.NEXT_PUBLIC_APP_ENV === "test") return empty;
   try {

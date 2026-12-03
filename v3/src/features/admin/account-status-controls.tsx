@@ -120,6 +120,24 @@ export function AccountStatusControls({
     router.refresh();
   }
 
+  async function permanentlyDelete(): Promise<void> {
+    if (busy || confirmation.trim() !== "SUPPRIMER DÉFINITIVEMENT") return;
+    setBusy(true);
+    let response: Response;
+    try {
+      response = await fetch(`/api/admin/accounts/${userId}/purge`, { method: "POST" });
+    } catch {
+      setBusy(false);
+      return showToast({ title: "Connexion au service impossible. Réessayez.", tone: "info" });
+    }
+    const result = (await response.json().catch(() => null)) as { message?: string } | null;
+    setBusy(false);
+    if (!response.ok) return showToast({ title: result?.message ?? "Suppression définitive impossible", tone: "info" });
+    showToast({ title: result?.message ?? "Compte supprimé définitivement", tone: "success" });
+    setConfirmation("");
+    router.refresh();
+  }
+
   const deletion = (
     <Dialog
       trigger={<Button variant="danger">Archiver le compte</Button>}
@@ -152,6 +170,21 @@ export function AccountStatusControls({
         <Button loading={busy} onClick={() => void restoreFromTrash()}>
           Restaurer le compte
         </Button>
+        <Dialog
+          trigger={<Button variant="danger">Supprimer définitivement</Button>}
+          title="Supprimer définitivement"
+          description="Action irréversible : l’accès Auth et les données personnelles seront supprimés. Les historiques pédagogiques et comptables resteront anonymisés. Réservée à la direction."
+        >
+          <div className="command-form">
+            <label>
+              Saisissez « SUPPRIMER DÉFINITIVEMENT » pour confirmer
+              <input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />
+            </label>
+            <Button variant="danger" loading={busy} disabled={confirmation.trim() !== "SUPPRIMER DÉFINITIVEMENT"} onClick={() => void permanentlyDelete()}>
+              Confirmer la suppression irréversible
+            </Button>
+          </div>
+        </Dialog>
       </div>
     );
   }
@@ -191,19 +224,7 @@ export function AccountStatusControls({
           </Button>
         </div>
       </Dialog>
-      <Dialog
-        trigger={<Button variant="quiet">Archiver</Button>}
-        title="Archiver le compte"
-        description="L’historique est conservé et le compte pourra être réactivé ultérieurement."
-      >
-        <Button
-          variant="danger"
-          loading={busy}
-          onClick={() => void change("archived")}
-        >
-          Confirmer l’archivage
-        </Button>
-      </Dialog>
+      {deletion}
       {deletion}
     </div>
   );

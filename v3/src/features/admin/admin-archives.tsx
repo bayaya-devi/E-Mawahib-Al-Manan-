@@ -18,7 +18,7 @@ export function AdminArchives({ data }: { data: AdminCommandData }) {
   const hasRows = archivedPeople.length + archivedClasses.length > 0;
 
   return <div className="command-page admin-archives">
-    <header className="admin-page-head"><div><h1>Archives</h1><p>Les archives préservent les historiques. La suppression définitive n’est pas proposée.</p></div></header>
+    <header className="admin-page-head"><div><h1>Archives</h1><p>Les archives préservent les historiques. Toute suppression définitive anonymise les données personnelles et reste irréversible.</p></div></header>
     <div className="admin-local-tools">
       <label><Search size={18} /><input aria-label="Rechercher dans les archives" placeholder="Rechercher un nom ou une classe" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       <select aria-label="Type d’archive" value={kind} onChange={(event) => setKind(event.target.value as ArchiveKind)}><option value="all">Toutes les archives</option><option value="student">Élèves</option><option value="teacher">Professeurs</option><option value="class">Classes</option></select>

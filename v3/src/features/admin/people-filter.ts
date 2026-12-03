@@ -10,6 +10,11 @@ export function filterAdminPeople(
   return people.filter(
     (person) =>
       person.role === kind &&
+      // Archived identities are intentionally loaded only by Paramètres >
+      // Archives. Operational directories never reintroduce them through an
+      // "all" client-side filter.
+      person.status !== "archived" &&
+      !person.deletedAt &&
       (statusFilter === "all" || person.status === statusFilter) &&
       (detailFilter === "all" ||
         (detailFilter.startsWith("class:")

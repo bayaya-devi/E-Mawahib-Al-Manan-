@@ -1579,6 +1579,26 @@ describe("V3 migrations and RLS", () => {
     expect(restored.rows).toEqual([{ status: "active", deleted: false }]);
   });
 
+  it("anonymizes only archived accounts while retaining their financial history", async () => {
+    await runAsUser(users.adminA, `select public.admin_soft_delete_account('${users.studentA}','${schools.first}')`);
+    await expect(
+      runAsUser(users.adminA, `select public.admin_permanently_anonymize_archived_account('${users.studentA}','${schools.first}')`),
+    ).rejects.toThrow(/permanent_delete_forbidden/);
+    await runAsUser(users.direction, `select public.admin_permanently_anonymize_archived_account('${users.studentA}','${schools.first}')`);
+    const anonymized = await database.query<{ name: string; birth: string | null; guardian: string | null; payment_history: number }>(`
+      select p.display_name name, sp.date_of_birth::text birth, sdf.guardian_name guardian,
+        (select count(*)::integer from public.student_payments where student_id=p.id) payment_history
+      from public.profiles p
+      left join public.student_profiles sp on sp.user_id=p.id
+      left join public.student_digital_files sdf on sdf.student_id=p.id
+      where p.id='${users.studentA}'
+    `);
+    expect(anonymized.rows[0]).toMatchObject({ name: "Compte supprimé", birth: null, guardian: null });
+    expect(anonymized.rows[0]?.payment_history).toBeGreaterThanOrEqual(1);
+    const audit = await database.query<{ count: number }>(`select count(*)::integer count from public.audit_logs where action='account.permanently_anonymized' and entity_id='${users.studentA}'`);
+    expect(audit.rows).toEqual([{ count: 1 }]);
+  });
+
   it("protects the last active direction account", async () => {
     await expect(database.exec(`update public.profiles set status='archived',archived_at=now() where id='${users.direction}'`)).rejects.toThrow(/last_direction_account_required/);
   });

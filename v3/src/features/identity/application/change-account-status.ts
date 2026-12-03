@@ -23,6 +23,12 @@ export async function changeAccountStatus(
   if (!parsedUserId.success || !parsed.success) {
     return { ok: false, code: "INVALID", message: AUTH_MESSAGES.statusUpdateFailed };
   }
+  // Archiving is a lifecycle operation, not a simple presentation status. It
+  // must close active enrolments/assignments and revoke already-issued
+  // sessions through admin_soft_delete_account.
+  if (parsed.data.status === "archived") {
+    return { ok: false, code: "INVALID", message: "Utilisez l’archivage sécurisé du compte." };
+  }
 
   const sessionClient = await createClient();
   const { data: authentication, error: authenticationError } =
