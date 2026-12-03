@@ -631,13 +631,15 @@ type TeacherSessionStudentRow = {
 };
 type TeacherRecitationRow = {
   id: string;
-  run_id: string;
+  run_id: string | null;
   student_id: string;
   surah_number: number;
   verse_from: number;
   verse_to: number;
   appreciation: DatabaseRecitationAppreciation;
   comment: string | null;
+  follow_up_type: "reading" | "memorization" | "review";
+  score: number | null;
   recorded_by: string;
   recorded_at: string;
 };
@@ -1722,7 +1724,17 @@ export type Database = {
           verse_to: number;
           appreciation: string;
           comment: string | null;
+          follow_up_type: string;
+          score: number | null;
         }>;
+      };
+      teacher_assign_freeform_work: {
+        Args: { target_student_ids: string[]; target_content: string; target_due_at: string };
+        Returns: number;
+      };
+      teacher_record_compact_follow_up: {
+        Args: { target_student_id: string; target_follow_up_type: string; target_surah_number: number; target_verse_from: number; target_verse_to: number; target_score: number; target_appreciation: DatabaseRecitationAppreciation; target_comment?: string | null };
+        Returns: string;
       };
       restart_student_learning: {
         Args: { target_student: string; target_key: string; expected_version: number; next_state: Json };

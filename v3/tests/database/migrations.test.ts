@@ -996,6 +996,28 @@ describe("V3 migrations and RLS", () => {
     ).toEqual([]);
   });
 
+  it("stores compact homework and follow-up only for active assigned students", async () => {
+    await runAsUser(users.teacherA, `select public.teacher_assign_freeform_work(array['${users.studentA}']::uuid[], 'حفظ سورة النبأ من الآية 1 إلى الآية 15', current_date + 7)`);
+    const homework = await asUser<{ instructions: string; due_at: string }>(users.studentA, `select instructions,due_at::date::text from public.assignments where student_id = '${users.studentA}' order by created_at desc limit 1`);
+    expect(homework).toEqual([{ instructions: "حفظ سورة النبأ من الآية 1 إلى الآية 15", due_at: expect.any(String) }]);
+    await expect(runAsUser(users.teacherB, `select public.teacher_assign_freeform_work(array['${users.studentA}']::uuid[], 'غير مسموح', current_date + 1)`)).rejects.toThrow(/student_not_accessible/);
+
+    for (const followUpType of ["reading", "memorization", "review"]) {
+      await runAsUser(users.teacherA, `select public.teacher_record_compact_follow_up('${users.studentA}', '${followUpType}', 114::smallint, 1::smallint, 6::smallint, 18.5, 'very_good'::public.recitation_appreciation, 'متابعة اختبار')`);
+    }
+    const followUp = await asUser<{ follow_up_type: string; score: string; appreciation: string }>(users.studentA, `select follow_up_type,score::text,appreciation::text from public.teacher_recitations where student_id = '${users.studentA}' and score is not null order by recorded_at,follow_up_type`);
+    expect(followUp.map(({ follow_up_type, score, appreciation }) => ({ follow_up_type, score, appreciation }))).toEqual(expect.arrayContaining([
+      { follow_up_type: "reading", score: "18.50", appreciation: "very_good" },
+      { follow_up_type: "memorization", score: "18.50", appreciation: "very_good" },
+      { follow_up_type: "review", score: "18.50", appreciation: "very_good" },
+    ]));
+    await expect(runAsUser(users.teacherA, `select public.teacher_record_compact_follow_up('${users.studentA}', 'reading', 114::smallint, 1::smallint, 7::smallint, 18, 'good'::public.recitation_appreciation, null)`)).rejects.toThrow(/invalid_recitation_range/);
+
+    await database.exec(`update public.profiles set status = 'archived', archived_at = now(), deleted_at = now() where id = '${users.studentA}'`);
+    await expect(runAsUser(users.teacherA, `select public.teacher_assign_freeform_work(array['${users.studentA}']::uuid[], 'لا يجب إرساله', current_date + 1)`)).rejects.toThrow(/student_not_accessible/);
+    await database.exec(`update public.profiles set status = 'active', archived_at = null, deleted_at = null where id = '${users.studentA}'`);
+  });
+
   it("runs the complete teacher session workflow without crossing class boundaries", async () => {
     const course = "60000000-0000-4000-8000-000000000001";
     await database.exec(`
@@ -1063,14 +1085,14 @@ describe("V3 migrations and RLS", () => {
     expect(attendance).toEqual([{ status: "late", minutes_late: 7 }]);
     const ownRecitations = await asUser<{ surah_number: number }>(
       users.studentA,
-      "select surah_number from public.teacher_recitations",
+      "select surah_number from public.teacher_recitations where run_id is not null",
     );
     expect(ownRecitations).toEqual([{ surah_number: 114 }]);
     const followUp = await asUser<{ surah_number: number; teacher_name: string; class_name: string }>(
       users.studentA,
       "select surah_number,teacher_name,class_name from public.get_own_teacher_follow_up()",
     );
-    expect(followUp).toEqual([{ surah_number: 114, teacher_name: "Teacher A", class_name: "Class A" }]);
+    expect(followUp).toEqual(expect.arrayContaining([{ surah_number: 114, teacher_name: "Teacher A", class_name: "Class A" }]));
     const foreignReports = await asUser<{ id: string }>(users.teacherB, "select id from public.teacher_session_reports");
     expect(foreignReports).toEqual([]);
     const adminReports = await asUser<{ status: string }>(users.adminA, `select status from public.teacher_session_reports where id = '${reportId}'`);

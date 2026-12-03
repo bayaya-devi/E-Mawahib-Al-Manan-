@@ -183,6 +183,8 @@ export async function getTeacherFollowUp(): Promise<TeacherFollowUpEntry[]> {
       verseTo: row.verse_to,
       appreciation: row.appreciation,
       comment: row.comment,
+      followUpType: row.follow_up_type,
+      score: row.score === null ? null : Number(row.score),
     }));
   } catch (error) {
     logServerError("STUDENT_TEACHER_FOLLOW_UP_LOAD_FAILED", error);

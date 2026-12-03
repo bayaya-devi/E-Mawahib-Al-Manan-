@@ -17,13 +17,17 @@ export default async function FollowUpPage() {
     {entries.length ? <ol className="follow-up-timeline">{entries.map((entry) => {
       const surah = getSurah(entry.surahNumber);
       const full = entry.verseFrom === 1 && entry.verseTo === surah?.verseCount;
-      return <li key={entry.id}><time>{formatDate(entry.recordedAt, locale)}<small>{formatTime(entry.recordedAt, locale)}</small></time><article><header><strong>{surah?.nameArabic ?? "سورة"}</strong><span>{appreciationLabel(entry.appreciation, locale)}</span></header><p>{full ? fr ? "Sourate entière" : "السورة كاملة" : fr ? `Versets ${entry.verseFrom}–${entry.verseTo}` : `الآيات ${entry.verseFrom}–${entry.verseTo}`}</p><footer><span>{entry.teacherName}</span>{entry.className ? <small>{entry.className}</small> : null}</footer>{entry.comment ? <blockquote>{entry.comment}</blockquote> : null}</article></li>;
+      return <li key={entry.id}><time>{formatDate(entry.recordedAt, locale)}<small>{formatTime(entry.recordedAt, locale)}</small></time><article><header><strong>{surah?.nameArabic ?? "سورة"}</strong><span>{appreciationLabel(entry.appreciation, locale)}</span></header><p>{full ? fr ? "Sourate entière" : "السورة كاملة" : fr ? `Versets ${entry.verseFrom}–${entry.verseTo}` : `الآيات ${entry.verseFrom}–${entry.verseTo}`}</p><p>{followUpTypeLabel(entry.followUpType, locale)}{entry.score !== null ? ` · ${fr ? `Note: ${entry.score}/20` : `النقطة: ${entry.score}/20`}` : ""}</p><footer><span>{entry.teacherName}</span>{entry.className ? <small>{entry.className}</small> : null}</footer>{entry.comment ? <blockquote>{entry.comment}</blockquote> : null}</article></li>;
     })}</ol> : <EmptyState title={fr ? "Aucun suivi enregistré" : "لا توجد متابعة مسجلة"} description={fr ? "Les lectures enregistrées par le professeur apparaîtront ici." : "ستظهر هنا القراءات التي يسجلها الأستاذ(ة) أثناء الحصة."} />}
   </div></AppShell>;
 }
 
 function appreciationLabel(value: string, locale: "ar" | "fr"): string {
   const labels = locale === "fr" ? { excellent: "Excellent", very_good: "Très bien", good: "Bien", acceptable: "Acceptable", needs_review: "À revoir", weak: "Faible", insufficient: "Insuffisant" } : { excellent: "ممتاز", very_good: "جيد جدا", good: "جيد", acceptable: "مقبول", needs_review: "يحتاج مراجعة", weak: "ضعيف", insufficient: "غير كاف" };
+  return (labels as Record<string, string>)[value] ?? value;
+}
+function followUpTypeLabel(value: string, locale: "ar" | "fr"): string {
+  const labels = locale === "fr" ? { reading: "Lecture en classe", memorization: "Mémorisation", review: "Révision" } : { reading: "قراءة", memorization: "حفظ", review: "مراجعة" };
   return (labels as Record<string, string>)[value] ?? value;
 }
 function formatDate(value: string, locale: "ar" | "fr"): string { return new Intl.DateTimeFormat(locale === "fr" ? "fr-MA" : "ar-MA", { dateStyle: "medium", timeZone: "Africa/Casablanca" }).format(new Date(value)); }

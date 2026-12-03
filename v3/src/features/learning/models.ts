@@ -44,4 +44,6 @@ export type TeacherFollowUpEntry = {
   verseTo: number;
   appreciation: string;
   comment: string | null;
+  followUpType: string;
+  score: number | null;
 };

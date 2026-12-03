@@ -2,9 +2,40 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import { logServerError } from "@/lib/observability/logger";
-import type { TeacherHomeData, TeacherProfessionalData, TeacherSessionData } from "./models";
+import type { TeacherHomeData, TeacherProfessionalData, TeacherSessionData, TeacherStudentListItem } from "./models";
 
 const emptyHome: TeacherHomeData = { teacher: null, classes: [], students: [], schedule: [], nextCourse: null, openRun: null, messages: [], requests: [], alerts: [], assignmentReminders: [], taskCount: 0 };
+
+export async function getTeacherStudents(): Promise<TeacherStudentListItem[]> {
+  if (process.env.NEXT_PUBLIC_APP_ENV === "test") return [];
+  try {
+    const client = await createClient();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) return [];
+    const assignments = await client.from("class_teacher_assignments").select("class_id").eq("teacher_id", auth.user.id).eq("status", "active");
+    const classIds = (assignments.data ?? []).map(({ class_id }) => class_id);
+    if (!classIds.length) return [];
+    const [classes, enrollments] = await Promise.all([
+      client.from("classes").select("id,name").in("id", classIds).eq("status", "active"),
+      client.from("class_enrollments").select("class_id,student_id").in("class_id", classIds).eq("status", "active"),
+    ]);
+    const rows = enrollments.data ?? [];
+    const studentIds = rows.map(({ student_id }) => student_id);
+    if (!studentIds.length) return [];
+    const [profiles, progress] = await Promise.all([
+      client.from("profiles").select("id,display_name").in("id", studentIds).eq("status", "active").is("deleted_at", null),
+      client.from("student_surah_progress").select("student_id,surah_number,last_activity_at").in("student_id", studentIds).order("last_activity_at", { ascending: false }),
+    ]);
+    const names = new Map((profiles.data ?? []).map((row) => [row.id, row.display_name]));
+    const classNames = new Map((classes.data ?? []).map((row) => [row.id, row.name]));
+    const latestSurah = new Map<string, number>();
+    for (const item of progress.data ?? []) if (!latestSurah.has(item.student_id)) latestSurah.set(item.student_id, item.surah_number);
+    return rows.flatMap(({ student_id, class_id }) => {
+      const name = names.get(student_id);
+      return name ? [{ id: student_id, name, classId: class_id, className: classNames.get(class_id) ?? "القسم", lastSurahNumber: latestSurah.get(student_id) ?? null }] : [];
+    });
+  } catch (error) { logServerError("TEACHER_STUDENTS_LOAD_FAILED", error); return []; }
+}
 
 export async function getTeacherHome(): Promise<TeacherHomeData> {
   if (process.env.NEXT_PUBLIC_APP_ENV === "test") return emptyHome;

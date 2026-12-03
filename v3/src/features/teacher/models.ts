@@ -16,6 +16,13 @@ export type TeacherStudent = {
   notes: Array<{ id: string; content: string; teacherName: string; createdAt: string }>;
   assignments: Array<{ id: string; surahNumber: number | null; verseFrom: number | null; verseTo: number | null; dueAt: string | null; status: string }>;
 };
+export type TeacherStudentListItem = {
+  id: string;
+  name: string;
+  classId: string;
+  className: string;
+  lastSurahNumber: number | null;
+};
 export type TeacherAssignmentReminder = { id: string; studentId: string; studentName: string; surahNumber: number | null; verseFrom: number | null; verseTo: number | null; dueAt: string };
 export type TeacherMessage = { id: string; subject: string; body: string; senderId: string; read: boolean; createdAt: string };
 export type TeacherRequest = { id: string; kind: DatabaseTeacherRequestKind; title: string; details: string | null; status: DatabaseWorkflowStatus; startsOn: string | null; endsOn: string | null; adminResponse: string | null; submittedAt: string };
