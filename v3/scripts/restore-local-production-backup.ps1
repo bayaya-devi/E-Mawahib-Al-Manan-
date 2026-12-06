@@ -95,6 +95,37 @@ $$;
     & (Join-Path $PostgresBin "pg_restore.exe") "--clean" "--if-exists" "--exit-on-error" "--no-owner" "--no-acl" "--dbname=$databaseUrl" (Join-Path $restoreWork "$schema.dump")
     if ($LASTEXITCODE -ne 0) { throw "Restore failed for $schema." }
   }
+  $managementManifest = Join-Path $restoreWork "management-data\manifest.json"
+  if (Test-Path -LiteralPath $managementManifest) {
+    $dataDirectory = Split-Path -Parent $managementManifest
+    $restoreSql = Join-Path $restoreWork "restore-management-data.sql"
+    $statements = @("begin;", "set session_replication_role = replica;")
+    $managementEntries = Get-Content -LiteralPath $managementManifest -Raw | ConvertFrom-Json
+    foreach ($entry in $managementEntries) {
+      if ($entry.schema -notmatch '^(auth|storage|public|private)$' -or $entry.table -notmatch '^[a-z_][a-z0-9_]*$') {
+        throw "Invalid management-data entry in backup archive."
+      }
+      $payloadPath = Join-Path $dataDirectory $entry.file
+      $payload = Get-Content -LiteralPath $payloadPath -Raw | ConvertFrom-Json
+      # ConvertTo-Json returns $null for an empty pipeline, while PostgreSQL
+      # expects a JSON array for an empty table.
+      $rowsJson = if ($null -eq $payload.rows) {
+        '[]'
+      } else {
+        ConvertTo-Json -InputObject @($payload.rows) -Depth 100 -Compress
+      }
+      if ([string]::IsNullOrWhiteSpace($rowsJson) -or $rowsJson -eq 'null') { $rowsJson = '[]' }
+      if ($rowsJson -ne '[]' -and $rowsJson -notmatch '^\s*\[') { $rowsJson = "[$rowsJson]" }
+      $encodedRows = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($rowsJson))
+      $columnList = & (Join-Path $PostgresBin "psql.exe") "--set=ON_ERROR_STOP=1" "--dbname=$databaseUrl" "-At" "-c" "select string_agg(quote_ident(column_name), ',' order by ordinal_position) from information_schema.columns where table_schema = '$($entry.schema)' and table_name = '$($entry.table)' and is_generated = 'NEVER';"
+      if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($columnList)) { throw "Unable to determine writable columns for $($entry.schema).$($entry.table)." }
+      $statements += "insert into `"$($entry.schema)`".`"$($entry.table)`" ($columnList) overriding system value select $columnList from jsonb_populate_recordset(null::`"$($entry.schema)`".`"$($entry.table)`", convert_from(decode('$encodedRows', 'base64'), 'utf8')::jsonb);"
+    }
+    $statements += "commit;"
+    [IO.File]::WriteAllLines($restoreSql, $statements, [Text.UTF8Encoding]::new($false))
+    & (Join-Path $PostgresBin "psql.exe") "--set=ON_ERROR_STOP=1" "--dbname=$databaseUrl" "--file=$restoreSql" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Restore failed for protected Auth or Storage data." }
+  }
   $counts = & (Join-Path $PostgresBin "psql.exe") "--set=ON_ERROR_STOP=1" "--dbname=$databaseUrl" "-At" "-F" "|" "-c" @"
 select
   (select count(*) from public.profiles),

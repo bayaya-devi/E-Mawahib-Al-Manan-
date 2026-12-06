@@ -29,7 +29,7 @@ function Write-UnprotectedKey([string]$Source, [string]$Target) {
   }
 }
 
-& tar.exe -C $work -czf $archive public.dump private.dump auth.dump storage.dump storage storage-manifest.json backup-manifest.json
+& tar.exe -C $work -czf $archive public.dump private.dump auth.dump storage.dump storage management-data storage-manifest.json backup-manifest.json
 if ($LASTEXITCODE -ne 0) { throw "Archive creation failed." }
 
 $encryptionPass = Join-Path $BackupRoot ".encryption-pass.tmp"
