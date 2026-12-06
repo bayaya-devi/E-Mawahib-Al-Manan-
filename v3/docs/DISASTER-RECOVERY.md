@@ -2,9 +2,9 @@
 
 ## Périmètre réel
 
-Chaque archive contient un export PostgreSQL du schéma métier `public` au format `pg_dump` et les objets Supabase Storage accessibles au compte de service, avec chemins, tailles et empreintes SHA-256. L'archive est chiffrée avec AES-256-CBC + PBKDF2 et protégée contre la modification par une signature HMAC-SHA-256 distincte.
+Chaque archive locale vérifiée contient les schémas `public`, `private`, `auth` et `storage`, les données exportées via l'API de gestion Supabase, ainsi que le manifeste Storage. L'archive est chiffrée avec AES-256-CBC + PBKDF2 et protégée contre la modification par une signature HMAC-SHA-256 distincte.
 
-Les archives ne couvrent pas les secrets Vercel/GitHub, les paramètres de projet Supabase, les clés de signature, les paramètres Auth ni les identités `auth.users`. Elles incluent seulement la structure `auth` nécessaire à la répétition isolée. Une reprise complète rétablit aussi les comptes Auth et la configuration depuis Supabase et le coffre de secrets.
+Les archives ne couvrent pas les secrets Vercel/GitHub, les paramètres de projet Supabase ni les clés de signature. Les données Auth restaurables sont couvertes; la configuration Auth et les secrets restent à récupérer depuis le coffre de secrets.
 
 ## Politique cible
 
@@ -15,6 +15,19 @@ Les archives ne couvrent pas les secrets Vercel/GitHub, les paramètres de proje
 - Stockage : bucket S3 compatible, privé, distinct de DARALQURAN, avec versionnage et cycle de vie à 400 jours.
 
 GitHub Actions ne conserve jamais le contenu d'une sauvegarde. Il n'exécute et journalise que le résultat. Les clés de chiffrement et d'intégrité doivent être séparées du bucket et disponibles à au moins deux responsables autorisés via un coffre de mots de passe.
+
+## Procédure locale vérifiée
+
+Pour une sauvegarde avant migration, utiliser le répertoire hors dépôt `E:\\DARALQURAN-SecureBackups\\<horodatage>`. Il doit être limité au compte Windows responsable et à `SYSTEM`; aucune archive ni clé ne doit être ajoutée à Git.
+
+1. Créer les exports sous `work` avec les scripts de sauvegarde, sans afficher les secrets.
+2. Chiffrer l'archive avec `scripts/create-local-encrypted-backup.ps1 -BackupRoot <dossier> -KeyDirectory E:\\DARALQURAN-SecureBackups\\keys`.
+3. Vérifier le chiffrement et le contenu avec `scripts/verify-encrypted-backup-content.ps1`.
+4. Restaurer uniquement dans PostgreSQL local isolé avec `scripts/restore-local-production-backup.ps1`; ne jamais fournir l'URL de DARALQURAN à ce script.
+5. Contrôler au minimum les profils, classes, écritures financières, comptes Auth, alias et buckets avant toute migration.
+6. Révoquer immédiatement le rôle d'export temporaire et nettoyer les fichiers de travail non chiffrés après confirmation de la restauration.
+
+La sauvegarde locale est une protection de livraison ponctuelle: elle ne remplace pas la réplication hors site planifiée décrite ci-dessous.
 
 ## Activation unique de la sauvegarde quotidienne
 
