@@ -8,6 +8,13 @@ const anonKey = required("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 const serviceRoleKey = required("SUPABASE_SERVICE_ROLE_KEY");
 const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const password = `${randomBytes(18).toString("base64url")}!Aa1`;
+const runId = randomBytes(5).toString("hex");
+const directionFirstName = `Admin${runId}`;
+const directionSection = `Test${runId}`;
+const studentFirstName = `A${runId}`;
+const studentLastName = `B${runId}`;
+const directionAlias = `t_${directionFirstName.toLowerCase()}.${directionSection.toLowerCase()}`;
+const studentAlias = `s_${studentFirstName.toLowerCase()}.${studentLastName.toLowerCase()}`;
 
 let directionId = "";
 let studentId = "";
@@ -19,11 +26,11 @@ test.beforeAll(async () => {
   directionId = direction.id;
   const bootstrap = await admin.rpc("bootstrap_direction_data", {
     target_user_id: directionId,
-    target_login_alias: "t_admin.test",
-    target_first_name: "Admin",
-    target_last_name: "Test",
+    target_login_alias: directionAlias,
+    target_first_name: directionFirstName,
+    target_last_name: directionSection,
     target_school_name: "DAR Auth Test",
-    target_school_code: "DAR-AUTH-TEST",
+    target_school_code: `DAR-AUTH-${runId}`,
     target_locale: "ar",
   });
   expect(bootstrap.error).toBeNull();
@@ -33,9 +40,9 @@ test.beforeAll(async () => {
   studentId = student.id;
   const provisioned = await admin.rpc("provision_account_data", {
     target_user_id: studentId,
-    target_login_alias: "s_a.b",
-    target_first_name: "A",
-    target_last_name: "B",
+    target_login_alias: studentAlias,
+    target_first_name: studentFirstName,
+    target_last_name: studentLastName,
     target_roles: ["student"],
     target_school_id: schoolId,
     actor_user_id: directionId,
@@ -57,7 +64,7 @@ test.beforeAll(async () => {
   expect(authUser.data.user?.email_confirmed_at).toBeTruthy();
 
   const resolvedAlias = await admin.rpc("resolve_login_alias", {
-    target_login_alias: "s_a.b",
+    target_login_alias: studentAlias,
   });
   expect(resolvedAlias.error).toBeNull();
   expect(resolvedAlias.data).toBe(internalEmail("student"));
@@ -98,10 +105,10 @@ test("real student Auth sessions are revoked by archive and restored safely", as
   try {
     const studentPageA = await studentA.newPage();
     const studentPageB = await studentB.newPage();
-    await login(studentPageA, "student", "A", "B", "/student");
+    await login(studentPageA, "student", studentFirstName, studentLastName, "/student");
     await expect(studentPageA.getByText("Classe Auth Test", { exact: true })).toBeVisible();
     await expect(studentPageA.getByText(/16:00/)).toBeVisible();
-    await login(studentPageB, "student", "A", "B", "/student");
+    await login(studentPageB, "student", studentFirstName, studentLastName, "/student");
 
     const directSession = anonymousClient();
     const directLogin = await directSession.auth.signInWithPassword({ email: internalEmail("student"), password });
@@ -109,7 +116,7 @@ test("real student Auth sessions are revoked by archive and restored safely", as
     const refreshToken = directLogin.data.session!.refresh_token;
 
     const directionPage = await direction.newPage();
-    await login(directionPage, "teacher", "Admin", "Test", "/admin");
+    await login(directionPage, "teacher", directionFirstName, directionSection, /\/admin(?:\/students)?$/);
     const archiveStatuses = await directionPage.evaluate(async (id) => {
       const responses = await Promise.all([
         fetch(`/api/admin/accounts/${id}`, { method: "DELETE" }),
@@ -135,7 +142,7 @@ test("real student Auth sessions are revoked by archive and restored safely", as
     const refused = await browser.newContext();
     try {
       const refusedPage = await refused.newPage();
-      await openLogin(refusedPage, "student", "A", "B");
+      await openLogin(refusedPage, "student", studentFirstName, studentLastName);
       await refusedPage.getByRole("button", { name: "دخول", exact: true }).click();
       await expect(refusedPage).toHaveURL(/\/login$/);
       await expect(refusedPage.locator(".login-v3__message")).toContainText("الإدارة");
@@ -163,11 +170,11 @@ test("real student Auth sessions are revoked by archive and restored safely", as
     const restoredContext = await browser.newContext();
     try {
       const restoredPage = await restoredContext.newPage();
-      await login(restoredPage, "student", "A", "B", "/student");
-      await expect(restoredPage.getByText("A B", { exact: true }).first()).toBeVisible();
+      await login(restoredPage, "student", studentFirstName, studentLastName, "/student");
+      await expect(restoredPage.getByText(`${studentFirstName} ${studentLastName}`, { exact: true }).first()).toBeVisible();
       await restoredPage.getByRole("button", { name: "تسجيل الخروج" }).click();
       await expect(restoredPage).toHaveURL(/\/login$/);
-      await login(restoredPage, "student", "A", "B", "/student");
+      await login(restoredPage, "student", studentFirstName, studentLastName, "/student");
     } finally {
       await restoredContext.close();
     }
@@ -178,10 +185,13 @@ test("real student Auth sessions are revoked by archive and restored safely", as
   }
 });
 
-async function login(page: Page, kind: "student" | "teacher", first: string, second: string, destination: string) {
+async function login(page: Page, kind: "student" | "teacher", first: string, second: string, destination: string | RegExp) {
   await openLogin(page, kind, first, second);
   await page.getByRole("button", { name: "دخول", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`${destination.replaceAll("/", "\\/")}$`), {
+  const expectedDestination = typeof destination === "string"
+    ? new RegExp(`${destination.replaceAll("/", "\\/")}$`)
+    : destination;
+  await expect(page).toHaveURL(expectedDestination, {
     timeout: 30_000,
   });
 }
@@ -201,7 +211,7 @@ async function createAuthUser(kind: "direction" | "student") {
 }
 
 function internalEmail(kind: "direction" | "student") {
-  return `${kind}-auth-lifecycle@accounts.test.invalid`;
+  return `${kind}-auth-lifecycle-${runId}@accounts.test.invalid`;
 }
 
 function anonymousClient(): SupabaseClient {
