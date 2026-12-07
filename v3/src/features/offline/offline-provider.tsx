@@ -31,6 +31,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register(`/sw.js?v=${process.env.NEXT_PUBLIC_BUILD_SHA ?? "current"}`).then((registration) => {
+      // Test and privacy-focused browsers may expose the API but decline registration.
+      if (!registration) return;
       void registration.update();
       if (registration.waiting) setUpdateAvailable(true);
       registration.addEventListener("updatefound", () => registration.installing?.addEventListener("statechange", () => {

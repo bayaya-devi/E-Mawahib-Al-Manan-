@@ -16,12 +16,14 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     browserName: "chromium",
+    channel: "chrome",
     baseURL: "http://127.0.0.1:3001",
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "npm run dev -- --port 3001",
+    // Use a prepared production build: route compilation must not influence Auth timing.
+    command: "node ./node_modules/next/dist/bin/next start --port 3001",
     url: "http://127.0.0.1:3001/ready",
     reuseExistingServer: false,
     timeout: 180_000,

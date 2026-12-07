@@ -23,7 +23,9 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 5"], channel: browserChannel } },
   ],
   webServer: {
-    command: process.env.PLAYWRIGHT_USE_BUILD === '1' ? "npm run start -- --port 3001" : "npm run dev -- --port 3001",
+    command: process.env.PLAYWRIGHT_USE_BUILD === '1'
+      ? "node ./node_modules/next/dist/bin/next start --port 3001"
+      : "node ./node_modules/next/dist/bin/next dev --webpack --port 3001",
     url: "http://127.0.0.1:3001",
     reuseExistingServer: !process.env.CI,
     env: {
