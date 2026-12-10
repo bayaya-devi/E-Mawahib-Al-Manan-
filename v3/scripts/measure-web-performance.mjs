@@ -44,7 +44,9 @@ for (const route of routes) {
     }).observe({ type: "layout-shift", buffered: true });
   });
   const started = performance.now();
-  const response = await page.goto(new URL(route, baseUrl).toString(), { waitUntil: "networkidle", timeout: 90_000 });
+  const response = await page.goto(new URL(route, baseUrl).toString(), { waitUntil: "domcontentloaded", timeout: 90_000 });
+  // Long-lived browser connections must not turn a successful navigation into a timeout.
+  await page.waitForTimeout(1_500);
   const wallMs = Math.round(performance.now() - started);
   const metrics = await page.evaluate(() => {
     const navigation = performance.getEntriesByType("navigation")[0]?.toJSON();
@@ -56,7 +58,8 @@ for (const route of routes) {
 
 for (const { from, to } of navigationPairs) {
   const page = await context.newPage();
-  await page.goto(new URL(from, baseUrl).toString(), { waitUntil: "networkidle", timeout: 90_000 });
+  await page.goto(new URL(from, baseUrl).toString(), { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await page.waitForTimeout(1_500);
   if (warmupMs > 0) await page.waitForTimeout(warmupMs);
   const link = page.locator(`a[href="${to}"]`).first();
   if (!await link.isVisible()) throw new Error(`No visible navigation link from ${from} to ${to}`);
