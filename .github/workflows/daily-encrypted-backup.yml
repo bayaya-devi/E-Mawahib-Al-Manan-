@@ -2,7 +2,9 @@ name: Daily encrypted production backup
 
 on:
   schedule:
-    - cron: "23 2 * * *"
+    # GitHub Actions schedules in UTC. The gate below keeps this at 03:00
+    # Africa/Casablanca through Morocco's daylight-saving changes.
+    - cron: "0 2,3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -26,17 +28,30 @@ jobs:
       BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
       BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
       BACKUP_S3_PREFIX: e-mawahib
+      BACKUP_S3_SERVER_SIDE_ENCRYPTION: ${{ secrets.BACKUP_S3_SERVER_SIDE_ENCRYPTION }}
       AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v4
+      - name: Run only at 03:00 Casablanca
+        id: schedule
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "$(TZ=Africa/Casablanca date +%H)" = "03" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.schedule.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: v3/package-lock.json
       - run: npm ci
+        if: steps.schedule.outputs.run == 'true'
       - name: Verify secure backup configuration
+        if: steps.schedule.outputs.run == 'true'
         shell: bash
         run: |
           missing=0
@@ -49,10 +64,13 @@ jobs:
             exit 1
           fi
       - name: Install PostgreSQL client and AWS CLI
+        if: steps.schedule.outputs.run == 'true'
         run: sudo apt-get update && sudo apt-get install -y postgresql-client awscli
       - name: Create encrypted backup and upload it outside production
+        if: steps.schedule.outputs.run == 'true'
         run: |
           archive="$(scripts/backup.sh)"
-          scripts/upload-backup-s3.sh "$archive"
+          destination="$(scripts/upload-backup-s3.sh "$archive")"
+          scripts/download-backup-s3.sh "$destination" "$archive"
           echo "### Backup complete" >> "$GITHUB_STEP_SUMMARY"
-          echo "Encrypted database and Storage archive uploaded; no backup payload was retained in GitHub." >> "$GITHUB_STEP_SUMMARY"
+          echo "Encrypted database and Storage archive was uploaded, downloaded again and HMAC-verified; no backup payload was retained in GitHub." >> "$GITHUB_STEP_SUMMARY"

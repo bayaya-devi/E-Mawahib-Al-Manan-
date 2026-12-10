@@ -41,7 +41,7 @@ test("family communication settings stay reachable while retired role settings r
 
 test("administration exposes the audited notification composer", async ({ page }) => {
   await page.goto("/admin/communications");
-  await expect(page.getByRole("heading", { name: "التواصل", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Communication", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "معاينة المستلمين" })).toBeVisible();
 });
 

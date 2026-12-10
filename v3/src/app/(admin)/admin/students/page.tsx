@@ -1,4 +1,3 @@
-import { AppShell } from "@/components/shell";
 import { AdminPeopleWorkspace } from "@/features/admin/administration-workspaces";
 import { getAdminDirectoryData } from "@/features/admin/repository";
 
@@ -12,12 +11,10 @@ export default async function Page({
   const [, data] = await Promise.all([searchParams, getAdminDirectoryData()]);
 
   return (
-    <AppShell kind="admin">
-      <AdminPeopleWorkspace
+    <AdminPeopleWorkspace
         kind="student"
         data={data}
         initialStatus="active"
-      />
-    </AppShell>
+    />
   );
 }

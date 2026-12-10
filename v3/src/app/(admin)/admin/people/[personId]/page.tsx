@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { AppShell } from "@/components/shell";
 import { Badge, ButtonLink, EmptyState } from "@/components/ui";
 import { AccountStatusControls } from "@/features/admin/account-status-controls";
 import { getAdminCommandData } from "@/features/admin/repository";
@@ -18,8 +17,7 @@ export default async function PersonPage({
     item.title.startsWith(person.name),
   );
   return (
-    <AppShell kind="admin">
-      <div className="command-page">
+    <div className="command-page">
         <header className="person-file-header">
           <span className="person-file-avatar">{person.name.slice(0, 1)}</span>
           <div>
@@ -95,7 +93,6 @@ export default async function PersonPage({
             />
           )}
         </section>
-      </div>
-    </AppShell>
+    </div>
   );
 }

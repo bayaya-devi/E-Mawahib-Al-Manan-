@@ -9,10 +9,10 @@ Les archives ne couvrent pas les secrets Vercel/GitHub, les paramètres de proje
 ## Politique cible
 
 - Quotidien : 7 versions.
-- Hebdomadaire : 6 versions.
-- Mensuel : 13 versions environ.
+- Hebdomadaire : 4 versions.
+- Mensuel : 3 versions environ.
 - Avant une migration : exécuter manuellement `daily-encrypted-backup.yml`.
-- Stockage : bucket S3 compatible, privé, distinct de DARALQURAN, avec versionnage et cycle de vie à 400 jours.
+- Stockage : bucket S3 compatible, privé, distinct de DARALQURAN. Les archives sont chiffrées avant transfert; la copie distante est ensuite téléchargée et son HMAC est vérifié dans la même exécution.
 
 GitHub Actions ne conserve jamais le contenu d'une sauvegarde. Il n'exécute et journalise que le résultat. Les clés de chiffrement et d'intégrité doivent être séparées du bucket et disponibles à au moins deux responsables autorisés via un coffre de mots de passe.
 
@@ -35,7 +35,9 @@ Configurer dans les secrets GitHub du dépôt, sans jamais les inscrire dans Git
 
 `DARALQURAN_BACKUP_DATABASE_URL`, `DARALQURAN_SUPABASE_URL`, `DARALQURAN_SUPABASE_SERVICE_ROLE_KEY`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_INTEGRITY_KEY`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` et, si nécessaire, `BACKUP_S3_ENDPOINT`.
 
-Le bucket doit être privé et hors de l'infrastructure de production. Exécuter une fois `scripts/configure-backup-s3-lifecycle.sh` avec les mêmes identifiants AWS/S3 pour poser la rétention. Tant que les secrets manquent, le workflow planifié termine en état **non activé**, ne lit aucune donnée de production et n'annonce jamais de sauvegarde réussie.
+Le bucket doit être privé, sans endpoint public, et hors de l'infrastructure de production. Exécuter une fois `scripts/configure-backup-s3-lifecycle.sh` avec les mêmes identifiants AWS/S3 pour poser la rétention. Pour un fournisseur S3 compatible qui ne gère pas `put-public-access-block`, définir `BACKUP_S3_ENFORCE_PUBLIC_BLOCK=false` uniquement après avoir vérifié dans sa console que le bucket est privé. Pour les fournisseurs ne proposant pas SSE-S3, définir `BACKUP_S3_SERVER_SIDE_ENCRYPTION=none`: le chiffrement applicatif AES-256 et le HMAC restent obligatoires.
+
+Le workflow est programmé à 03:00 Africa/Casablanca, y compris durant les changements de décalage horaire; il déclenche deux fenêtres UTC possibles et garde seulement celle qui correspond à 03:00 au Maroc. Les échecs remontent dans GitHub Actions et doivent être suivis par les notifications GitHub du responsable du dépôt. Tant que les secrets manquent, le workflow planifié termine en état **non activé**, ne lit aucune donnée de production et n'annonce jamais de sauvegarde réussie.
 
 ## Répétition de restauration
 

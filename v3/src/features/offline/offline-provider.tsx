@@ -30,6 +30,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   }, [syncing]);
 
   useEffect(() => {
+    let disposed = false;
+    let disposeUpdateChecks: (() => void) | undefined;
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register(`/sw.js?v=${process.env.NEXT_PUBLIC_BUILD_SHA ?? "current"}`).then((registration) => {
       // Test and privacy-focused browsers may expose the API but decline registration.
       if (!registration) return;
@@ -38,10 +40,22 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       registration.addEventListener("updatefound", () => registration.installing?.addEventListener("statechange", () => {
         if (registration.waiting && navigator.serviceWorker.controller) setUpdateAvailable(true);
       }));
-    });
+      const checkForUpdate = () => {
+        if (document.visibilityState === "visible" && navigator.onLine) void registration.update();
+      };
+      const interval = window.setInterval(checkForUpdate, 5 * 60_000);
+      window.addEventListener("online", checkForUpdate);
+      document.addEventListener("visibilitychange", checkForUpdate);
+      disposeUpdateChecks = () => {
+        window.clearInterval(interval);
+        window.removeEventListener("online", checkForUpdate);
+        document.removeEventListener("visibilitychange", checkForUpdate);
+      };
+      if (disposed) disposeUpdateChecks();
+    }).catch(() => undefined);
     const listener = () => void sync(); window.addEventListener("online", listener); window.addEventListener("mawahib:offline-queue", listener);
     const initial = window.setTimeout(listener, 0); const timer = window.setInterval(listener, 30000);
-    return () => { window.removeEventListener("online", listener); window.removeEventListener("mawahib:offline-queue", listener); window.clearTimeout(initial); window.clearInterval(timer); };
+    return () => { disposed = true; disposeUpdateChecks?.(); window.removeEventListener("online", listener); window.removeEventListener("mawahib:offline-queue", listener); window.clearTimeout(initial); window.clearInterval(timer); };
   }, [sync]);
 
   const activateUpdate = () => navigator.serviceWorker.getRegistration().then((registration) => {

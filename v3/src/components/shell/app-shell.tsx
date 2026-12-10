@@ -23,7 +23,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Avatar, CommandPalette, Drawer, ToastProvider } from "@/components/ui";
 import { NotificationCenter } from "@/features/notifications";
@@ -87,6 +87,7 @@ export function AppShell({ kind, children }: { kind: ShellKind; children: ReactN
   const [studentLocale, setStudentLocale] = useState<StudentLocale>("ar");
   const [studentProfiles, setStudentProfiles] = useState<Array<{ id: string; name: string; ageCategory: StudentAgeCategory | null; locale: StudentLocale }>>([]);
   const [activeStudent, setActiveStudent] = useState("");
+  const prefetched = useRef(false);
   const items = navigation[kind];
   const interfaceLabels = {
     mainNavigation: "التنقل الرئيسي",
@@ -124,6 +125,27 @@ export function AppShell({ kind, children }: { kind: ShellKind; children: ReactN
     const stopAppearanceWatch = watchSystemAppearance();
     return () => { window.removeEventListener("keydown", listener); stopAppearanceWatch(); };
   }, [kind]);
+
+  useEffect(() => {
+    if (prefetched.current || typeof window === "undefined") return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g") return;
+    const targets = navigation[kind].map(({ href }) => href).filter((href) => href !== pathname);
+    const prefetch = () => {
+      prefetched.current = true;
+      targets.forEach((href) => router.prefetch(href));
+    };
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    const idle = idleWindow.requestIdleCallback?.(prefetch, { timeout: 1_500 });
+    if (idle === undefined) {
+      const timer = window.setTimeout(prefetch, 650);
+      return () => window.clearTimeout(timer);
+    }
+    return () => idleWindow.cancelIdleCallback?.(idle);
+  }, [kind, pathname, router]);
 
   useEffect(() => {
     if (kind !== "teacher" && kind !== "student") return;

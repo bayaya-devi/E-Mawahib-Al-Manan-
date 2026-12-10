@@ -5,7 +5,7 @@ const shells = [
   ["/student", null],
   ["/family", "متابعة الأبناء"],
   ["/teacher", "ملخص العمل"],
-  ["/admin", "نظرة المؤسسة اليوم"],
+  ["/admin", "Élèves"],
 ] as const;
 
 for (const [path, heading] of shells) {
