@@ -41,6 +41,8 @@ jobs:
           echo "SUPABASE_SERVICE_ROLE""_KEY=${SERVICE_ROLE_KEY}" >> "$GITHUB_ENV"
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Build isolated production application
+        run: NEXT_DIST_DIR=.next-auth-e2e NEXT_PUBLIC_APP_ENV=development npm run build
       - name: Run real Auth lifecycle
         run: npx playwright test --config=playwright.auth.config.ts
       - name: Upload evidence
