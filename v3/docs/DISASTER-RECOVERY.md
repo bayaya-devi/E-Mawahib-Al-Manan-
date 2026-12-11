@@ -12,7 +12,7 @@ Les archives ne couvrent pas les secrets Vercel/GitHub, les paramètres de proje
 - Hebdomadaire : 4 versions.
 - Mensuel : 3 versions environ.
 - Avant une migration : exécuter manuellement `daily-encrypted-backup.yml`.
-- Stockage : bucket S3 compatible, privé, distinct de DARALQURAN. Les archives sont chiffrées avant transfert; la copie distante est ensuite téléchargée et son HMAC est vérifié dans la même exécution.
+- Stockage : espace privé distinct de DARALQURAN. Les archives sont chiffrées avant transfert; la copie distante est ensuite téléchargée et son HMAC est vérifié dans la même exécution.
 
 GitHub Actions ne conserve jamais le contenu d'une sauvegarde. Il n'exécute et journalise que le résultat. Les clés de chiffrement et d'intégrité doivent être séparées du bucket et disponibles à au moins deux responsables autorisés via un coffre de mots de passe.
 
@@ -33,7 +33,17 @@ La sauvegarde locale est une protection de livraison ponctuelle: elle ne remplac
 
 Configurer ces secrets dans l'environnement GitHub `backup-automation`, sans jamais les inscrire dans Git. Cet environnement est volontairement distinct de `production-backup` : il n'autorise que la branche `main` et ne possède que des identifiants de sauvegarde à privilèges minimaux, afin que l'exécution planifiée ne bloque pas les autres protections de déploiement.
 
-`DARALQURAN_BACKUP_DATABASE_URL`, `DARALQURAN_SUPABASE_URL`, `DARALQURAN_SUPABASE_SERVICE_ROLE_KEY`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_INTEGRITY_KEY`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` et, si nécessaire, `BACKUP_S3_ENDPOINT`.
+Les secrets communs restent `DARALQURAN_BACKUP_DATABASE_URL`, `DARALQURAN_SUPABASE_URL`, `DARALQURAN_SUPABASE_SERVICE_ROLE_KEY`, `BACKUP_ENCRYPTION_KEY` et `BACKUP_INTEGRITY_KEY`.
+
+### Google Drive via rclone (option gratuite prioritaire)
+
+Cette option utilise un dossier Drive privé dédié et le périmètre OAuth `drive.file`, qui limite rclone aux fichiers qu'il crée. Définir les variables d'environnement GitHub `BACKUP_REMOTE_PROVIDER=rclone`, `BACKUP_RCLONE_REMOTE=gdrive` et, facultativement, `BACKUP_RCLONE_PATH=E-Mawahib-Encrypted-Backups`. Ajouter le seul secret distant `BACKUP_RCLONE_CONFIG_B64`, soit le fichier `rclone.conf` encodé en Base64, avec des permissions de partage du dossier limitées aux responsables autorisés.
+
+Le workflow installe rclone, envoie l'archive et son manifeste dans les répertoires `daily`, `weekly` et `monthly`, puis télécharge à nouveau la version quotidienne et vérifie le HMAC. Il applique une rétention de 7/4/3 copies (7 jours, 28 jours, 100 jours) dans ce dossier dédié uniquement. La configuration OAuth n'est jamais écrite dans Git ni dans les journaux d'exécution.
+
+### Stockage S3 compatible (alternative)
+
+Pour S3, définir `BACKUP_REMOTE_PROVIDER=s3` et ajouter `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` et, si nécessaire, `BACKUP_S3_ENDPOINT`.
 
 Le bucket doit être privé, sans endpoint public, et hors de l'infrastructure de production. Exécuter une fois `scripts/configure-backup-s3-lifecycle.sh` avec les mêmes identifiants AWS/S3 pour poser la rétention. Pour un fournisseur S3 compatible qui ne gère pas `put-public-access-block`, définir `BACKUP_S3_ENFORCE_PUBLIC_BLOCK=false` uniquement après avoir vérifié dans sa console que le bucket est privé. Pour les fournisseurs ne proposant pas SSE-S3, définir `BACKUP_S3_SERVER_SIDE_ENCRYPTION=none`: le chiffrement applicatif AES-256 et le HMAC restent obligatoires.
 

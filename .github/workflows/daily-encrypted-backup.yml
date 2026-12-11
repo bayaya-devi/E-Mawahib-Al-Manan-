@@ -26,6 +26,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.DARALQURAN_SUPABASE_SERVICE_ROLE_KEY }}
       BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
       BACKUP_INTEGRITY_KEY: ${{ secrets.BACKUP_INTEGRITY_KEY }}
+      BACKUP_REMOTE_PROVIDER: ${{ vars.BACKUP_REMOTE_PROVIDER || 's3' }}
       BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
       BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
       BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
@@ -33,6 +34,9 @@ jobs:
       BACKUP_S3_SERVER_SIDE_ENCRYPTION: ${{ secrets.BACKUP_S3_SERVER_SIDE_ENCRYPTION }}
       AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      BACKUP_RCLONE_CONFIG_B64: ${{ secrets.BACKUP_RCLONE_CONFIG_B64 }}
+      BACKUP_RCLONE_REMOTE: ${{ vars.BACKUP_RCLONE_REMOTE }}
+      BACKUP_RCLONE_PATH: ${{ vars.BACKUP_RCLONE_PATH || 'E-Mawahib-Encrypted-Backups' }}
     steps:
       - uses: actions/checkout@v4
       - name: Run only at 03:00 Casablanca
@@ -57,22 +61,48 @@ jobs:
         shell: bash
         run: |
           missing=0
-          for name in DATABASE_URL NEXT_PUBLIC_SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_ENCRYPTION_KEY BACKUP_INTEGRITY_KEY BACKUP_S3_BUCKET BACKUP_S3_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+          for name in DATABASE_URL NEXT_PUBLIC_SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_ENCRYPTION_KEY BACKUP_INTEGRITY_KEY; do
             if [ -z "${!name}" ]; then echo "::error title=Backup not activated::Missing protected secret $name"; missing=1; fi
           done
+          case "$BACKUP_REMOTE_PROVIDER" in
+            s3)
+              for name in BACKUP_S3_BUCKET BACKUP_S3_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+                if [ -z "${!name}" ]; then echo "::error title=Backup not activated::Missing protected secret $name"; missing=1; fi
+              done
+              ;;
+            rclone)
+              for name in BACKUP_RCLONE_CONFIG_B64 BACKUP_RCLONE_REMOTE; do
+                if [ -z "${!name}" ]; then echo "::error title=Backup not activated::Missing protected remote configuration $name"; missing=1; fi
+              done
+              ;;
+            *) echo "::error title=Backup not activated::Unsupported BACKUP_REMOTE_PROVIDER"; missing=1 ;;
+          esac
           if [ "$missing" -ne 0 ]; then
             echo "### Backup not activated" >> "$GITHUB_STEP_SUMMARY"
             echo "No production data was read. Configure the protected external backup secrets before enabling this job." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-      - name: Install PostgreSQL client and AWS CLI
+      - name: Install PostgreSQL client and remote client
         if: steps.schedule.outputs.run == 'true'
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client awscli
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          if [ "$BACKUP_REMOTE_PROVIDER" = "s3" ]; then sudo apt-get install -y awscli; fi
+          if [ "$BACKUP_REMOTE_PROVIDER" = "rclone" ]; then sudo apt-get install -y rclone; fi
       - name: Create encrypted backup and upload it outside production
         if: steps.schedule.outputs.run == 'true'
         run: |
           archive="$(scripts/backup.sh)"
-          destination="$(scripts/upload-backup-s3.sh "$archive")"
-          scripts/download-backup-s3.sh "$destination" "$archive"
+          case "$BACKUP_REMOTE_PROVIDER" in
+            s3)
+              destination="$(scripts/upload-backup-s3.sh "$archive")"
+              scripts/download-backup-s3.sh "$destination" "$archive"
+              ;;
+            rclone)
+              destination="$(scripts/upload-backup-rclone.sh "$archive")"
+              scripts/download-backup-rclone.sh "$destination" "$archive"
+              ;;
+            *) exit 2 ;;
+          esac
           echo "### Backup complete" >> "$GITHUB_STEP_SUMMARY"
           echo "Encrypted database and Storage archive was uploaded, downloaded again and HMAC-verified; no backup payload was retained in GitHub." >> "$GITHUB_STEP_SUMMARY"
