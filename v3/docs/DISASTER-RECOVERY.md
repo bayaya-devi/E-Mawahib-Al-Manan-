@@ -31,7 +31,7 @@ La sauvegarde locale est une protection de livraison ponctuelle: elle ne remplac
 
 ## Activation unique de la sauvegarde quotidienne
 
-Configurer dans les secrets GitHub du dépôt, sans jamais les inscrire dans Git :
+Configurer ces secrets dans l'environnement GitHub `backup-automation`, sans jamais les inscrire dans Git. Cet environnement est volontairement distinct de `production-backup` : il n'autorise que la branche `main` et ne possède que des identifiants de sauvegarde à privilèges minimaux, afin que l'exécution planifiée ne bloque pas les autres protections de déploiement.
 
 `DARALQURAN_BACKUP_DATABASE_URL`, `DARALQURAN_SUPABASE_URL`, `DARALQURAN_SUPABASE_SERVICE_ROLE_KEY`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_INTEGRITY_KEY`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` et, si nécessaire, `BACKUP_S3_ENDPOINT`.
 

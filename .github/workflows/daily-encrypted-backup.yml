@@ -13,7 +13,9 @@ permissions:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    environment: production-backup
+    # Dedicated least-privilege environment: only the main branch can use its
+    # backup credentials, and scheduled runs do not wait for a manual review.
+    environment: backup-automation
     timeout-minutes: 60
     defaults:
       run:
