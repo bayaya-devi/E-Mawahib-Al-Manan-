@@ -109,7 +109,7 @@ test("real student Auth sessions are revoked by archive and restored safely", as
     const refreshToken = directLogin.data.session!.refresh_token;
 
     const directionPage = await direction.newPage();
-    await login(directionPage, "teacher", "Admin", "Test", "/admin");
+    await login(directionPage, "teacher", "Admin", "Test", "/admin/students");
     const archiveStatuses = await directionPage.evaluate(async (id) => {
       const responses = await Promise.all([
         fetch(`/api/admin/accounts/${id}`, { method: "DELETE" }),
