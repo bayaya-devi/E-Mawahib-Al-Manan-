@@ -37,9 +37,9 @@ Les secrets communs restent `DARALQURAN_BACKUP_DATABASE_URL`, `DARALQURAN_SUPABA
 
 ### Google Drive via rclone (option gratuite prioritaire)
 
-Cette option utilise un dossier Drive privé dédié et le périmètre OAuth `drive.file`, qui limite rclone aux fichiers qu'il crée. Définir les variables d'environnement GitHub `BACKUP_REMOTE_PROVIDER=rclone`, `BACKUP_RCLONE_REMOTE=gdrive` et, facultativement, `BACKUP_RCLONE_PATH=E-Mawahib-Encrypted-Backups`. Ajouter le seul secret distant `BACKUP_RCLONE_CONFIG_B64`, soit le fichier `rclone.conf` encodé en Base64, avec des permissions de partage du dossier limitées aux responsables autorisés.
+Cette option utilise un dossier Drive privé dédié et le périmètre OAuth `drive.file`, qui limite rclone aux fichiers qu'il crée. Définir les variables d'environnement GitHub `BACKUP_REMOTE_PROVIDER=rclone`, `BACKUP_RCLONE_REMOTE=gdrive` et, facultativement, `BACKUP_RCLONE_PATH=E-Mawahib-Encrypted-Backups`. Ajouter soit `BACKUP_RCLONE_TOKEN` (le JSON produit par `rclone authorize drive` avec le périmètre `drive.file`), soit `BACKUP_RCLONE_CONFIG_B64` (le fichier `rclone.conf` encodé en Base64), avec des permissions de partage limitées aux responsables autorisés.
 
-Le workflow installe rclone, envoie l'archive et son manifeste dans les répertoires `daily`, `weekly` et `monthly`, puis télécharge à nouveau la version quotidienne et vérifie le HMAC. Il applique une rétention de 7/4/3 copies (7 jours, 28 jours, 100 jours) dans ce dossier dédié uniquement. La configuration OAuth n'est jamais écrite dans Git ni dans les journaux d'exécution.
+Le workflow installe rclone, envoie l'archive et son manifeste dans les répertoires `daily`, `weekly` et `monthly`, puis télécharge à nouveau la version quotidienne et vérifie le HMAC. Il applique une rétention de 7/4/3 copies (7 jours, 28 jours, 100 jours) dans ce dossier dédié uniquement. La configuration OAuth est écrite uniquement dans un fichier éphémère avec permissions restrictives sur le runner, puis supprimée; elle n'est jamais écrite dans Git ni dans les journaux d'exécution.
 
 ### Stockage S3 compatible (alternative)
 
