@@ -45,6 +45,7 @@ const navigation: Record<ShellKind, NavItem[]> = {
     { label: "السور", href: "/student/quran", icon: BookOpenText },
     { label: "متابعة الحفظ", href: "/student/follow-up", icon: ChartNoAxesCombined },
     { label: "ملفي", href: "/student/profile", icon: CircleUserRound },
+    { label: "غياباتي", href: "/student/absences", icon: ClipboardCheck },
   ],
   family: [
     { label: "الرئيسية", href: "/family", icon: Home },
@@ -56,6 +57,7 @@ const navigation: Record<ShellKind, NavItem[]> = {
   teacher: [
     { label: "الرئيسية", href: "/teacher", icon: Home },
     { label: "الطلاب", href: "/teacher/students", icon: UsersRound },
+    { label: "الحضور والغياب", href: "/teacher/attendance", icon: ClipboardCheck },
     { label: "ملفي", href: "/teacher/professional", icon: ClipboardCheck },
   ],
   admin: [
