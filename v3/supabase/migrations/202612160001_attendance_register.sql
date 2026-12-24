@@ -188,4 +188,8 @@ as restrictive for select to authenticated using (
   or exists(select 1 from public.course_sessions s where s.id=session_id and s.teacher_id=auth.uid())
 );
 
+create index attendance_student_status_session_idx on public.attendance_records(student_id,status,session_id);
+create index course_attendance_class_teacher_start_idx on public.course_sessions(class_id,teacher_id,attendance_starts_at)
+  where attendance_validated_at is not null;
+
 commit;
