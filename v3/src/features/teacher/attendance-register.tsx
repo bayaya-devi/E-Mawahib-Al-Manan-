@@ -38,6 +38,9 @@ export function AttendanceRegister() {
   async function save(){
     if(submitting.current||!current)return;submitting.current=true;setBusy(true);setMessage("");
     try{
+      const dateFormat=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Casablanca",year:"numeric",month:"2-digit",day:"2-digit"});
+      const estimatedNow=new Date(serverClock.current.epoch+performance.now()-serverClock.current.received);
+      if(data&&dateFormat.format(estimatedNow)!==dateFormat.format(new Date(data.now))){setMessage("تغير اليوم. أعد فتح الصفحة.");return;}
       const result=await createClient().rpc("save_class_attendance",{target_class:current.id,start_time:start,end_time:end,
         rows:current.students.map(s=>({student_id:s.id,present:present.includes(s.id)}))});
       if(result.error){setMessage(result.error.message.includes("ambiguous")?"تعذر تحديد الحصة":result.error.message.includes("closed")||result.error.message.includes("locked")?"انتهت الحصة":"تعذر الحفظ. تحقق من الحصة وحاول مجددا.");return;}

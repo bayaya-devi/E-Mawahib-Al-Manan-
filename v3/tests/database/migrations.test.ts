@@ -196,6 +196,26 @@ async function runAsDatabaseRole(role: "anon" | "service_role", sql: string) {
 }
 
 describe("V3 migrations and RLS", () => {
+  it("rejects corrections after actual session expiry using the database clock", async () => {
+    const session="40000000-0000-4000-8000-000000000098";
+    const timing=await database.query<{start:string;end:string}>(`select
+      ((statement_timestamp()-interval '1 minute') at time zone 'Africa/Casablanca')::time::text start,
+      ((statement_timestamp()+interval '4 seconds') at time zone 'Africa/Casablanca')::time::text "end"`);
+    const {start,end}=timing.rows[0]!;
+    await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+      values('${session}','${classes.second}','${users.teacherB}',now()-interval '1 minute',now()+interval '4 seconds','Expiry test')`);
+    const save=`select public.save_class_attendance('${classes.second}','${start}','${end}',
+      '[{"student_id":"${users.studentB}","present":false}]')`;
+    await runAsUser(users.teacherB,save);
+    await new Promise(resolve=>setTimeout(resolve,4500));
+    await expect(runAsUser(users.teacherB,save)).rejects.toThrow(/attendance_window_closed/);
+    await database.query("select set_config('request.jwt.claim.sub', $1, false)",[users.teacherB]);
+    try {
+      await expect(database.exec(`update public.attendance_records set status='present' where session_id='${session}'`)).rejects.toThrow(/attendance_locked/);
+    } finally {await database.query("select set_config('request.jwt.claim.sub', '', false)");}
+    expect((await database.query(`select status from public.attendance_records where session_id='${session}'`)).rows).toEqual([{status:"absent"}]);
+    await database.exec(`delete from public.audit_logs where entity_id='${session}' and action='attendance.validated'`);
+  },20000);
   it("saves an official register atomically, corrects absences and locks actual hours", async () => {
     const session="40000000-0000-4000-8000-000000000099";
     const times=await database.query<{start:string;end:string}>(`select '00:00'::text start,'23:59:59.999999'::text "end"`);
@@ -206,6 +226,11 @@ describe("V3 migrations and RLS", () => {
       (date_trunc('day',now() at time zone 'Africa/Casablanca')+interval '1 day') at time zone 'Africa/Casablanca','Test');`);
     const save=(present:boolean)=>runAsUser(users.teacherA,`select public.save_class_attendance('${classes.first}','${start}','${end}',
       '[{"student_id":"${users.studentA}","present":${present}}]'::jsonb)`);
+    const ambiguous="40000000-0000-4000-8000-000000000097";
+    await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+      select '${ambiguous}',class_id,teacher_id,starts_at,ends_at,title from public.course_sessions where id='${session}'`);
+    await expect(save(false)).rejects.toThrow(/attendance_ambiguous/);
+    await database.exec(`delete from public.course_sessions where id='${ambiguous}'`);
     await expect(runAsUser(users.teacherA,`select public.save_class_attendance('${classes.first}','${start}','${end}','[]')`)).rejects.toThrow(/attendance_invalid_roster/);
     expect((await database.query(`select id from public.attendance_records where session_id='${session}'`)).rows).toHaveLength(0);
     expect((await database.query(`select attendance_validated_at from public.course_sessions where id='${session}'`)).rows[0]).toEqual({attendance_validated_at:null});
