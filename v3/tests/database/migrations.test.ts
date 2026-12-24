@@ -196,6 +196,42 @@ async function runAsDatabaseRole(role: "anon" | "service_role", sql: string) {
 }
 
 describe("V3 migrations and RLS", () => {
+  it("saves an official register atomically, corrects absences and locks actual hours", async () => {
+    const session="40000000-0000-4000-8000-000000000099";
+    const times=await database.query<{start:string;end:string}>(`select '00:00'::text start,'23:59:59.999999'::text "end"`);
+    const {start,end}=times.rows[0]!;
+    await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+      values('${session}','${classes.first}','${users.teacherA}',
+      (date_trunc('day',now() at time zone 'Africa/Casablanca')) at time zone 'Africa/Casablanca',
+      (date_trunc('day',now() at time zone 'Africa/Casablanca')+interval '1 day') at time zone 'Africa/Casablanca','Test');`);
+    const save=(present:boolean)=>runAsUser(users.teacherA,`select public.save_class_attendance('${classes.first}','${start}','${end}',
+      '[{"student_id":"${users.studentA}","present":${present}}]'::jsonb)`);
+    await expect(runAsUser(users.teacherA,`select public.save_class_attendance('${classes.first}','${start}','${end}','[]')`)).rejects.toThrow(/attendance_invalid_roster/);
+    expect((await database.query(`select id from public.attendance_records where session_id='${session}'`)).rows).toHaveLength(0);
+    expect((await database.query(`select attendance_validated_at from public.course_sessions where id='${session}'`)).rows[0]).toEqual({attendance_validated_at:null});
+    await save(false);
+    expect((await asUser<{result:{rows:unknown[]}}>(users.studentA,`select public.get_student_absences('${users.studentA}',1) result`))[0]?.result.rows).toHaveLength(1);
+    await save(true);
+    expect((await asUser<{result:{rows:unknown[]}}>(users.studentA,`select public.get_student_absences('${users.studentA}',1) result`))[0]?.result.rows).toHaveLength(0);
+    await save(true);
+    expect((await database.query(`select id from public.attendance_records where session_id='${session}'`)).rows).toHaveLength(1);
+    await expect(database.exec(`update public.course_sessions set attendance_ends_at=attendance_ends_at+interval '1 hour' where id='${session}'`)).rejects.toThrow(/attendance_locked/);
+    await expect(runAsUser(users.teacherA,`select public.save_class_attendance('${classes.first}','00:00:01','${end}','[]')`)).rejects.toThrow(/attendance_overlap/);
+    await expect(asUser(users.studentB,`select public.get_student_absences('${users.studentA}',1)`)).rejects.toThrow(/attendance_forbidden/);
+    await database.exec(`delete from public.audit_logs where entity_id='${session}' and action='attendance.validated'`);
+  });
+  it("refuses attendance submitted by students or administrators without creating records", async () => {
+    const before = await database.query("select count(*) from public.attendance_records");
+    for (const actor of [users.studentA, users.adminA, users.teacherB]) {
+      await expect(runAsUser(actor, `select public.save_class_attendance('${classes.first}', '00:00', '23:59', '[]'::jsonb)`)).rejects.toThrow(/attendance_forbidden/);
+    }
+    expect((await database.query("select count(*) from public.attendance_records")).rows).toEqual(before.rows);
+  });
+
+  it("rejects invalid attendance times atomically", async () => {
+    await expect(runAsUser(users.teacherA, `select public.save_class_attendance('${classes.first}', '23:00', '01:00', '[]'::jsonb)`)).rejects.toThrow(/attendance_window_closed/);
+  });
+
   it("persists a complete parent survey and exposes it only to the scoped administration", async () => {
     await runAsUser(users.studentA, "select public.submit_parent_feedback(array[9,8,10,7,9]::smallint[], 'متابعة جيدة')");
     const own = await asUser<{ scores: number[]; comment: string }>(users.studentA, "select scores,comment from public.parent_feedback order by created_at desc limit 1");
@@ -631,6 +667,7 @@ describe("V3 migrations and RLS", () => {
       "user_devices_own_read",
       "user_roles_select_administration",
       "user_roles_select_own",
+      "validated_attendance_read_limit",
       "validated_content_read",
       "verse_progress_read_scoped",
     ]);
