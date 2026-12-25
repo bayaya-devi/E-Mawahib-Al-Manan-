@@ -1,0 +1,68 @@
+import { randomBytes } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { test,expect,type Page } from "@playwright/test";
+
+const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+if(!url||!["localhost","127.0.0.1"].includes(new URL(url).hostname))throw Error("Attendance writes require isolated local Supabase.");
+const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const service=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+const password=`${randomBytes(24).toString("base64url")}!Aa1`;
+const emails={direction:"attendance-direction@accounts.test.invalid",teacher:"attendance-teacher@accounts.test.invalid",student:"attendance-student@accounts.test.invalid"};
+const ids:Record<string,string>={};
+let school="";let classroom="";
+test.beforeAll(async()=>{
+  for(const role of ["direction","teacher","student"] as const){
+    const result=await service.auth.admin.createUser({email:emails[role],password,email_confirm:true});
+    expect(result.error).toBeNull();ids[role]=result.data.user!.id;
+  }
+  const bootstrap=await service.rpc("bootstrap_direction_data",{target_user_id:ids.direction,target_login_alias:"t_attendance.admin",target_first_name:"Attendance",target_last_name:"Admin",target_school_name:"Attendance Test",target_school_code:"ATTENDANCE-TEST",target_locale:"ar"});
+  expect(bootstrap.error).toBeNull();school=bootstrap.data as string;
+  for(const role of ["teacher","student"] as const){
+    const provision=await service.rpc("provision_account_data",{target_user_id:ids[role],target_login_alias:`${role==="teacher"?"t":"s"}_attendance.${role}`,target_first_name:"Attendance",target_last_name:role,target_roles:[role],target_school_id:school,actor_user_id:ids.direction,target_locale:"ar"});
+    expect(provision.error).toBeNull();
+    const activated=await service.rpc("set_account_status",{target_user_id:ids[role],target_status:"active",target_suspension_reason:null,actor_user_id:ids.direction,target_school_id:school});
+    expect(activated.error).toBeNull();
+  }
+  const c=await service.from("classes").insert({school_id:school,name:"Attendance class",capacity:20,status:"active"}).select("id").single();
+  expect(c.error).toBeNull();classroom=c.data!.id;
+  expect((await service.from("class_enrollments").insert({class_id:classroom,student_id:ids.student,status:"active",created_by:ids.direction})).error).toBeNull();
+  expect((await service.from("class_teacher_assignments").insert({class_id:classroom,teacher_id:ids.teacher,status:"active",created_by:ids.direction})).error).toBeNull();
+});
+
+async function login(page:Page,role:"direction"|"teacher"|"student"){
+  await page.goto("/login");
+  await page.getByRole("button",{name:role==="student"?"تلميذ":"أستاذ",exact:true}).click();
+  await page.getByLabel("الاسم",{exact:true}).fill("Attendance");
+  await page.getByLabel(role==="student"?"الاسم العائلي":"القسم",{exact:true}).fill(role==="direction"?"Admin":role);
+  await page.getByLabel("كلمة المرور",{exact:true}).fill(password);
+  await page.getByRole("button",{name:"دخول",exact:true}).click();
+  await expect(page).toHaveURL(role==="direction"?/\/admin\/students$/:new RegExp(`/${role}$`));
+}
+
+test("real teacher register synchronizes student and administration without notifications",async({browser},info)=>{
+  const teacherContext=await browser.newContext();const studentContext=await browser.newContext();const directionContext=await browser.newContext();
+  try{
+    const teacher=await teacherContext.newPage();const student=await studentContext.newPage();const direction=await directionContext.newPage();
+    await login(teacher,"teacher");await teacher.goto("/teacher/attendance");
+    await expect(teacher.getByText("Attendance student",{exact:true})).toBeVisible();
+    await teacher.getByLabel("بداية الحصة").fill("00:00");await teacher.getByLabel("نهاية الحصة").fill("23:59");
+    expect((await service.from("attendance_records").select("id").eq("student_id",ids.student)).data).toHaveLength(0);
+    await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();await expect(teacher.getByText("تم الحفظ بنجاح")).toBeVisible();
+    await teacher.screenshot({path:info.outputPath("teacher-real-saved.png"),fullPage:true});
+    await login(student,"student");await student.goto("/student/absences");
+    await expect(student.getByRole("cell",{name:"غياب",exact:true})).toBeVisible();
+    await student.screenshot({path:info.outputPath("student-real-absence.png"),fullPage:true});
+    await login(direction,"direction");
+    await direction.getByRole("listitem").filter({hasText:"Attendance student"}).getByRole("button",{name:"فتح الملف"}).click();
+    await direction.screenshot({path:info.outputPath("admin-real-student.png"),fullPage:true});
+    await direction.getByRole("button",{name:"Voir les absences"}).click();await expect(direction.getByRole("cell",{name:"Absent",exact:true})).toBeVisible();
+    await direction.screenshot({path:info.outputPath("admin-real-absence.png"),fullPage:true});
+    await direction.getByRole("button",{name:"Fermer"}).click();await expect(direction.getByRole("button",{name:"Voir les absences"})).toBeVisible();
+    await teacher.getByRole("button",{name:"حاضر",exact:true}).click();await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();
+    await expect(teacher.getByText("تم الحفظ بنجاح")).toBeVisible();
+    await student.reload();await expect(student.getByText("لا توجد غيابات")).toBeVisible();
+    const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+    expect((await client.auth.signInWithPassword({email:emails.direction,password})).error).toBeNull();
+    expect((await client.rpc("save_class_attendance",{target_class:classroom,start_time:"00:00",end_time:"23:59",rows:[]})).error).not.toBeNull();
+  }finally{await teacherContext.close();await studentContext.close();await directionContext.close();}
+});
