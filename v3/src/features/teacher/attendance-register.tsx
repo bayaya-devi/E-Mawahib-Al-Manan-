@@ -35,7 +35,7 @@ export function AttendanceRegister() {
     const tick=()=>setClosed(clock(new Date(serverClock.current.epoch+performance.now()-serverClock.current.received).toISOString())>=end);
     tick();const timer=setInterval(tick,10000);return()=>clearInterval(timer);
   },[locked,end]);
-  async function save(){
+  async function handleSave(){
     if(submitting.current||!current)return;submitting.current=true;setBusy(true);setMessage("");
     try{
       const dateFormat=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Casablanca",year:"numeric",month:"2-digit",day:"2-digit"});
@@ -55,7 +55,7 @@ export function AttendanceRegister() {
     {data&&data.classes.length>1?<select aria-label="القسم" value={classId} disabled={busy} onChange={e=>{const c=data.classes.find(c=>c.id===e.target.value);if(c)choose(c,data.now);}}>{data.classes.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select>:<span>{current?.name}</span>}</div>
     <div className="attendance-times"><label>بداية الحصة<input type="time" required value={start} disabled={locked||busy} onChange={e=>setStart(e.target.value)}/></label><label>نهاية الحصة<input type="time" required value={end} disabled={locked||busy} onChange={e=>setEnd(e.target.value)}/></label></div>
     <div className="attendance-roster">{current?.students.map(s=><div key={s.id}><span>{s.name}</span><button type="button" aria-pressed={present.includes(s.id)} disabled={busy||closed} onClick={()=>setPresent(p=>p.includes(s.id)?p.filter(id=>id!==s.id):[...p,s.id])}>{present.includes(s.id)?<Check size={16}/>:null}حاضر</button></div>)}</div>
-    <Button loading={busy} disabled={!current||!start||!end||end<=start||closed||busy} onClick={()=>void save()}>حفظ الحضور والغياب</Button>
+    <Button loading={busy} disabled={!current||!start||!end||end<=start||closed||busy} onClick={handleSave}>حفظ الحضور والغياب</Button>
     {closed?<p role="status">انتهت الحصة</p>:message?<p role="status">{message}</p>:null}
   </section>;
 }
