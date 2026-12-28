@@ -8,11 +8,11 @@ function required(name: string): string {
 
 export default defineConfig({
   testDir: "./tests/e2e-real",
-  outputDir: "test-results/auth-real",
+  outputDir: `test-results/auth-real/${process.env.AUTH_E2E_SUITE ?? "all"}`,
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [["line"], ["html", { outputFolder: "playwright-report/auth-real", open: "never" }]],
+  reporter: [["line"], ["html", { outputFolder: `playwright-report/auth-real/${process.env.AUTH_E2E_SUITE ?? "all"}`, open: "never" }]],
   use: {
     ...devices["Desktop Chrome"],
     browserName: "chromium",
