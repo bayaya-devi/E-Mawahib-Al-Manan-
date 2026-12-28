@@ -17,7 +17,7 @@ export function AttendanceRegister() {
   const [message,setMessage]=useState(""); const [locked,setLocked]=useState(false);
   const [closed,setClosed]=useState(false);
   const submitting=useRef(false);
-  const serverClock=useRef({epoch:0,received:0});
+  const serverClock=useRef({now:0});
   const current=data?.classes.find(c=>c.id===classId);
   function choose(c:Class,now:string) {
     setClassId(c.id); const session=c.sessions.find(s=>new Date(s.end)>new Date(now));
@@ -27,27 +27,37 @@ export function AttendanceRegister() {
   useEffect(()=>{let active=true; void Promise.resolve(createClient().rpc("get_attendance_register")).then(r=>{
     if(!active)return; if(r.error){setMessage("تعذر تحميل الحضور");return;}
     const value=r.data as unknown as Register;
-    serverClock.current={epoch:new Date(value.now).getTime(),received:performance.now()};
     setData(value);if(value.classes[0])choose(value.classes[0],value.now);
   }).catch(()=>{if(active)setMessage("تعذر تحميل الحضور");});return()=>{active=false;};},[]);
+  const serverTimestamp=data?.now;
+  useEffect(()=>{
+    if(!serverTimestamp)return;
+    const epoch=new Date(serverTimestamp).getTime();const received=performance.now();
+    serverClock.current.now=epoch;
+    const timer=setInterval(()=>{serverClock.current.now=epoch+performance.now()-received;},1000);
+    return()=>clearInterval(timer);
+  },[serverTimestamp]);
   useEffect(()=>{
     if(!locked||!end)return;
-    const tick=()=>setClosed(clock(new Date(serverClock.current.epoch+performance.now()-serverClock.current.received).toISOString())>=end);
-    tick();const timer=setInterval(tick,10000);return()=>clearInterval(timer);
-  },[locked,end]);
+    const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Casablanca",year:"numeric",month:"2-digit",day:"2-digit"});
+    const tick=()=>{
+      const now=new Date(serverClock.current.now);
+      setClosed(clock(now.toISOString())>=end||Boolean(serverTimestamp&&day.format(now)!==day.format(new Date(serverTimestamp))));
+    };
+    tick();const timer=setInterval(tick,1000);return()=>clearInterval(timer);
+  },[locked,end,serverTimestamp]);
   async function handleSave(){
     if(submitting.current||!current)return;submitting.current=true;setBusy(true);setMessage("");
     try{
       const dateFormat=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Casablanca",year:"numeric",month:"2-digit",day:"2-digit"});
-      const estimatedNow=new Date(serverClock.current.epoch+performance.now()-serverClock.current.received);
+      const estimatedNow=new Date(serverClock.current.now);
       if(data&&dateFormat.format(estimatedNow)!==dateFormat.format(new Date(data.now))){setMessage("تغير اليوم. أعد فتح الصفحة.");return;}
       const result=await createClient().rpc("save_class_attendance",{target_class:current.id,start_time:start,end_time:end,
         rows:current.students.map(s=>({student_id:s.id,present:present.includes(s.id)}))});
       if(result.error){setMessage(result.error.message.includes("ambiguous")?"تعذر تحديد الحصة":result.error.message.includes("closed")||result.error.message.includes("locked")?"انتهت الحصة":"تعذر الحفظ. تحقق من الحصة وحاول مجددا.");return;}
       setLocked(true);setMessage("تم الحفظ بنجاح");
       const refreshed=await Promise.resolve(createClient().rpc("get_attendance_register")).catch(()=>({data:null,error:true}));
-      if(!refreshed.error){const value=refreshed.data as unknown as Register;setData(value);
-        serverClock.current={epoch:new Date(value.now).getTime(),received:performance.now()};}
+      if(!refreshed.error){const value=refreshed.data as unknown as Register;setData(value);}
     }catch{setMessage("تعذر الاتصال. حاول مجددا.");}finally{submitting.current=false;setBusy(false);}
   }
   return <section className="attendance-register" dir="rtl"><h1>الحضور والغياب</h1>
