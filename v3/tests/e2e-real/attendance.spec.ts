@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { test,expect,type Page } from "@playwright/test";
+import { test,expect,type Page,type TestInfo } from "@playwright/test";
 
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
 if(!url||!["localhost","127.0.0.1"].includes(new URL(url).hostname))throw Error("Attendance writes require isolated local Supabase.");
@@ -40,29 +40,50 @@ async function login(page:Page,role:"direction"|"teacher"|"student"){
 }
 
 test("real teacher register synchronizes student and administration without notifications",async({browser},info)=>{
+  test.setTimeout(240000);
   const teacherContext=await browser.newContext();const studentContext=await browser.newContext();const directionContext=await browser.newContext();
   try{
     const teacher=await teacherContext.newPage();const student=await studentContext.newPage();const direction=await directionContext.newPage();
     await login(teacher,"teacher");await teacher.goto("/teacher/attendance");
     await expect(teacher.getByText("Attendance student",{exact:true})).toBeVisible();
-    await teacher.getByLabel("بداية الحصة").fill("00:00");await teacher.getByLabel("نهاية الحصة").fill("23:59");
+    await captureVariants(teacher,info,"teacher-before");
+    const teacherClient=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+    expect((await teacherClient.auth.signInWithPassword({email:emails.teacher,password})).error).toBeNull();
+    const register=await teacherClient.rpc("get_attendance_register");expect(register.error).toBeNull();
+    const ends=new Date(new Date(register.data.now).getTime()+120000);
+    const endTime=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Casablanca",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(ends);
+    await teacher.getByLabel("بداية الحصة").fill("00:00");await teacher.getByLabel("نهاية الحصة").fill(endTime);
     expect((await service.from("attendance_records").select("id").eq("student_id",ids.student)).data).toHaveLength(0);
     await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();await expect(teacher.getByText("تم الحفظ بنجاح")).toBeVisible();
-    await teacher.screenshot({path:info.outputPath("teacher-real-saved.png"),fullPage:true});
+    await captureVariants(teacher,info,"teacher-real-saved");
     await login(student,"student");await student.goto("/student/absences");
     await expect(student.getByRole("cell",{name:"غياب",exact:true})).toBeVisible();
-    await student.screenshot({path:info.outputPath("student-real-absence.png"),fullPage:true});
+    await captureVariants(student,info,"student-real-absence");
     await login(direction,"direction");
     await direction.getByRole("listitem").filter({hasText:"Attendance student"}).getByRole("button",{name:"فتح الملف"}).click();
-    await direction.screenshot({path:info.outputPath("admin-real-student.png"),fullPage:true});
+    await captureVariants(direction,info,"admin-real-student");
     await direction.getByRole("button",{name:"Voir les absences"}).click();await expect(direction.getByRole("cell",{name:"Absent",exact:true})).toBeVisible();
-    await direction.screenshot({path:info.outputPath("admin-real-absence.png"),fullPage:true});
+    await captureVariants(direction,info,"admin-real-absence");
     await direction.getByRole("button",{name:"Fermer"}).click();await expect(direction.getByRole("button",{name:"Voir les absences"})).toBeVisible();
-    await teacher.getByRole("button",{name:"حاضر",exact:true}).click();await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();
+    await teacher.getByRole("button",{name:"حاضر",exact:true}).click();
+    await captureVariants(teacher,info,"teacher-selected");
+    await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();
     await expect(teacher.getByText("تم الحفظ بنجاح")).toBeVisible();
     await student.reload();await expect(student.getByText("لا توجد غيابات")).toBeVisible();
     const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
     expect((await client.auth.signInWithPassword({email:emails.direction,password})).error).toBeNull();
     expect((await client.rpc("save_class_attendance",{target_class:classroom,start_time:"00:00",end_time:"23:59",rows:[]})).error).not.toBeNull();
+    await expect(teacher.getByText("انتهت الحصة",{exact:true})).toBeVisible({timeout:140000});
+    await expect(teacher.getByRole("button",{name:"حفظ الحضور والغياب"})).toBeDisabled();
+    await captureVariants(teacher,info,"teacher-locked");
+    expect((await teacherClient.rpc("save_class_attendance",{target_class:classroom,start_time:"00:00",end_time:endTime,rows:[{student_id:ids.student,present:false}]})).error).not.toBeNull();
   }finally{await teacherContext.close();await studentContext.close();await directionContext.close();}
 });
+
+async function captureVariants(page:Page,info:TestInfo,name:string){
+  for(const width of [320,1920]) for(const colorScheme of ["light","dark"] as const){
+    await page.setViewportSize({width,height:900});await page.emulateMedia({colorScheme});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:info.outputPath(`${name}-${width}-${colorScheme}.png`),fullPage:true});
+  }
+}
