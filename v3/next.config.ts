@@ -7,6 +7,11 @@ const buildSha =
   process.env.GITHUB_SHA ||
   "development";
 const buildDate = process.env.BUILD_DATE ?? new Date().toISOString();
+const configuredSupabase = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://example.supabase.co");
+const localSupabaseConnections = process.env.NEXT_PUBLIC_APP_ENV !== "production"
+  && ["localhost", "127.0.0.1"].includes(configuredSupabase.hostname)
+  ? ` ${configuredSupabase.origin} ${configuredSupabase.origin.replace(/^http/, "ws")}`
+  : "";
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -19,7 +24,7 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "media-src 'self' blob: https:",
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co${process.env.NODE_ENV === "development" ? " ws://127.0.0.1:* ws://localhost:*" : ""}`,
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co${localSupabaseConnections}${process.env.NODE_ENV === "development" ? " ws://127.0.0.1:* ws://localhost:*" : ""}`,
   "frame-src 'self' https://meet.jit.si https://www.google.com https://challenges.cloudflare.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

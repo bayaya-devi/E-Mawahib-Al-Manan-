@@ -28,7 +28,8 @@ begin
     select 1 from public.class_teacher_assignments where class_id=target_class and teacher_id=actor and status='active'
   ) then raise exception 'attendance_forbidden'; end if;
   -- Serialize all submissions for this class, including double clicks and other teachers.
-  perform 1 from public.classes where id=target_class for update;
+  perform 1 from public.classes where id=target_class and status='active' and public.is_school_member(school_id) for update;
+  if not found then raise exception 'attendance_forbidden'; end if;
   actual_start := (today + start_time) at time zone 'Africa/Casablanca';
   actual_end := (today + end_time) at time zone 'Africa/Casablanca';
   if actual_start is null or actual_end is null or actual_end<=actual_start
@@ -152,7 +153,8 @@ begin
       where s.class_id=c.id and s.teacher_id=actor and s.attendance_validated_at is not null
       and (s.attendance_starts_at at time zone 'Africa/Casablanca')::date=(statement_timestamp() at time zone 'Africa/Casablanca')::date)
   )),'[]')) into result from public.classes c
-  where exists(select 1 from public.class_teacher_assignments t where t.class_id=c.id and t.teacher_id=actor and t.status='active')
+  where c.status='active' and public.is_school_member(c.school_id)
+    and exists(select 1 from public.class_teacher_assignments t where t.class_id=c.id and t.teacher_id=actor and t.status='active')
     and exists(select 1 from public.profiles where id=actor and status='active' and deleted_at is null);
   return result;
 end;

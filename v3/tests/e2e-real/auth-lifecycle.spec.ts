@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
 const supabaseUrl = required("NEXT_PUBLIC_SUPABASE_URL");
+if (!["localhost", "127.0.0.1"].includes(new URL(supabaseUrl).hostname)) throw new Error("Auth lifecycle writes require isolated local Supabase.");
 const anonKey = required("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 const serviceRoleKey = required("SUPABASE_SERVICE_ROLE_KEY");
 const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });

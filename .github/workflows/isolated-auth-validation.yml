@@ -27,6 +27,8 @@ jobs:
         with:
           version: latest
       - run: npm ci
+      - name: Non-regression checks
+        run: npm run lint && npm run typecheck && npm run test:run
       - name: Start isolated Supabase
         run: supabase start --exclude inbucket
       - name: Export ephemeral local credentials
@@ -44,7 +46,11 @@ jobs:
       - name: Build isolated production application
         run: NEXT_DIST_DIR=.next-auth-e2e NEXT_PUBLIC_APP_ENV=development npm run build
       - name: Run real Auth lifecycle
-        run: npx playwright test --config=playwright.auth.config.ts
+        run: AUTH_E2E_SUITE=lifecycle npx playwright test --config=playwright.auth.config.ts tests/e2e-real/auth-lifecycle.spec.ts
+      - name: Reset isolated fixtures
+        run: supabase db reset --local
+      - name: Run real attendance inter-account flow
+        run: AUTH_E2E_SUITE=attendance npx playwright test --config=playwright.auth.config.ts tests/e2e-real/attendance.spec.ts
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
