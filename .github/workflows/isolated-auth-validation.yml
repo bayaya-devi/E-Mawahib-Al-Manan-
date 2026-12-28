@@ -24,8 +24,9 @@ jobs:
           cache: npm
           cache-dependency-path: v3/package-lock.json
       - uses: supabase/setup-cli@v1
+        id: supabase
         with:
-          version: latest
+          version: 3.8.0
       - run: npm ci
       - name: Non-regression checks
         run: npm run lint && npm run typecheck && npm run test:run
@@ -62,5 +63,5 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Stop isolated Supabase
-        if: always()
+        if: always() && steps.supabase.outcome == 'success'
         run: supabase stop --no-backup
