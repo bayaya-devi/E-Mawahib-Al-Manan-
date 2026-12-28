@@ -2,7 +2,8 @@ param(
   [Parameter(Mandatory = $true)][string]$BackupRoot,
   [Parameter(Mandatory = $true)][string]$KeyDirectory,
   [Parameter(Mandatory = $true)][string]$PostgresBin,
-  [int]$Port = 55432
+  [int]$Port = 55432,
+  [string]$VerifyMigration
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,7 +66,7 @@ try {
 
   & (Join-Path $PostgresBin "initdb.exe") "-D" $cluster "-U" "postgres" "--auth=trust" "--encoding=UTF8" | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "Isolated PostgreSQL initialization failed." }
-  $server = Start-Process -FilePath (Join-Path $PostgresBin "postgres.exe") -ArgumentList @("-D", $cluster, "-p", "$Port", "-h", "127.0.0.1") -RedirectStandardError $log -PassThru
+  $server = Start-Process -FilePath (Join-Path $PostgresBin "postgres.exe") -ArgumentList @("-D", $cluster, "-p", "$Port", "-h", "127.0.0.1") -RedirectStandardError $log -WindowStyle Hidden -PassThru
   $ready = $false
   for ($attempt = 0; $attempt -lt 20; $attempt++) {
     Start-Sleep -Milliseconds 500
@@ -137,14 +138,35 @@ select
   (select count(*) from storage.objects);
 "@
   if ($LASTEXITCODE -ne 0) { throw "Restored data verification failed." }
-  [pscustomobject]@{
+  $migrationVerified=$false
+  if($VerifyMigration){
+    $fingerprintSql=@'
+select jsonb_build_object(
+ 'attendance',(select md5(coalesce(jsonb_agg(to_jsonb(t) order by id)::text,'[]')) from public.attendance_records t),
+ 'sessions',(select md5(coalesce(jsonb_agg(to_jsonb(t)-array['attendance_starts_at','attendance_ends_at','attendance_validated_at','attendance_exceptional'] order by id)::text,'[]')) from public.course_sessions t),
+ 'finance',(select md5(coalesce(jsonb_agg(to_jsonb(t) order by id)::text,'[]')) from public.finance_transactions t),
+ 'profiles',(select md5(coalesce(jsonb_agg(to_jsonb(t) order by id)::text,'[]')) from public.profiles t)
+)::text;
+'@
+    $before=& (Join-Path $PostgresBin 'psql.exe') --no-password --set=ON_ERROR_STOP=1 "--dbname=$databaseUrl" -At -c $fingerprintSql
+    if($LASTEXITCODE -ne 0){throw 'Pre-migration integrity check failed.'}
+    & (Join-Path $PostgresBin 'psql.exe') --no-password --set=ON_ERROR_STOP=1 "--dbname=$databaseUrl" "--file=$VerifyMigration" | Out-Null
+    if($LASTEXITCODE -ne 0){throw 'Isolated migration rehearsal failed.'}
+    $after=& (Join-Path $PostgresBin 'psql.exe') --no-password --set=ON_ERROR_STOP=1 "--dbname=$databaseUrl" -At -c $fingerprintSql
+    if($LASTEXITCODE -ne 0 -or "$before" -ne "$after"){throw 'Historical data changed during migration rehearsal.'}
+    $migrationVerified=$true
+  }
+  $verification=[pscustomobject]@{
     restored = $true
     counts = $counts
     source = $encrypted
-  } | ConvertTo-Json -Compress
+    migrationVerified = $migrationVerified
+  }
+  $verification | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $BackupRoot 'restore-verification.json') -Encoding utf8NoBOM
+  $verification | ConvertTo-Json -Compress
 } finally {
   if ($serverStarted) {
-    & (Join-Path $PostgresBin "pg_ctl.exe") "stop" "-D" $cluster "-m" "fast" "-w" | Out-Null
+    & (Join-Path $PostgresBin "pg_ctl.exe") "stop" "-D" $cluster "-m" "fast" "-w" "-t" "30" | Out-Null
   }
   Remove-Item -LiteralPath $cluster, $restoreWork -Recurse -Force -ErrorAction SilentlyContinue
 }

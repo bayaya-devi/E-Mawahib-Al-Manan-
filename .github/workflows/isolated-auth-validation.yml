@@ -28,7 +28,7 @@ jobs:
           version: latest
       - run: npm ci
       - name: Start isolated Supabase
-        run: supabase start
+        run: supabase start --exclude inbucket
       - name: Export ephemeral local credentials
         shell: bash
         run: |
