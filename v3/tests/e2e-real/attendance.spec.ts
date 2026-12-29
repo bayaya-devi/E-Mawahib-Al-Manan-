@@ -55,7 +55,8 @@ test("compares existing role navigation against the released build",async({brows
       if(mobile){await cdp.send("Network.enable");await cdp.send("Network.emulateNetworkConditions",{offline:false,latency:80,downloadThroughput:4*1024*1024/8,uploadThroughput:1024*1024/8,connectionType:"cellular4g"});await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});}
       await login(page,role);
       await cdp.send("Network.setCacheDisabled",{cacheDisabled:true});
-      const coldStart=performance.now();await page.reload();await page.locator("main h1").first().waitFor();await page.waitForLoadState("networkidle");
+      const homeReady=role==="student"?".student-home":"main h1";
+      const coldStart=performance.now();await page.reload();await page.locator(homeReady).first().waitFor();await page.waitForLoadState("networkidle");
       const coldMs=Math.round(performance.now()-coldStart);
       await cdp.send("Network.setCacheDisabled",{cacheDisabled:false});
       const home=role==="direction"?"/admin/students":`/${role}`;
@@ -66,7 +67,7 @@ test("compares existing role navigation against the released build",async({brows
         const link=page.locator(`a[href="${target}"]`).first();await expect(link).toBeVisible();
         const started=performance.now();await link.click();await page.waitForURL(`**${target}`);await page.getByRole("heading",{name:destinationTitle,exact:true}).waitFor();
         samples.push(Math.round(performance.now()-started));
-        await page.goto(home);await page.locator("main h1").first().waitFor();
+        await page.goto(home);await page.locator(homeReady).first().waitFor();
       }
       results.push({version,role,device:mobile?"360px-4G-CPU4x":"1440px-desktop",coldReloadIncludingNetworkIdleMs:coldMs,navigationSamplesMs:samples,medianNavigationMs:[...samples].sort((a,b)=>a-b)[1]});
     }finally{await context.close();}
