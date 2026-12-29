@@ -5,6 +5,7 @@ test("attendance fits a 320px screen with long names",async({page})=>{
   await page.goto("/teacher/attendance");await expect(page.getByText("Attendance student",{exact:true})).toBeVisible();
   await page.locator(".teacher-shell-identity strong").evaluate(e=>{e.textContent="أستاذ(ة) Attendance teacher";});
   await page.setViewportSize({width:320,height:900});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth),{message:"Responsive layout must settle after the viewport transition"}).toBeLessThanOrEqual(320);
   const layout=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll("body *")].map(e=>({tag:e.tagName,class:e.className,left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right})).filter(e=>e.right>innerWidth+1||e.left< -1)}));
   expect(layout.scroll,JSON.stringify(layout)).toBeLessThanOrEqual(layout.width);
 });
