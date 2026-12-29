@@ -2,7 +2,8 @@ param(
   [Parameter(Mandatory = $true)][string]$BackupRoot,
   [Parameter(Mandatory = $true)][string]$ProjectRef,
   [Parameter(Mandatory = $true)][string]$SupabaseCli,
-  [string[]]$Schemas = @("auth", "storage")
+  [string[]]$Schemas = @("auth", "storage"),
+  [switch]$SequencesOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,6 +43,9 @@ function Invoke-ManagementQuery([string]$Sql) {
 }
 
 $schemaFilter = ($Schemas | ForEach-Object { "'$($_.Replace("'", "''"))'" }) -join ','
+$sequences=(Invoke-ManagementQuery "select schemaname,sequencename,last_value from pg_sequences where schemaname in ($schemaFilter) order by schemaname,sequencename").rows
+ConvertTo-Json -InputObject @($sequences) -Depth 10 | Set-Content -LiteralPath (Join-Path $target 'sequences.json') -Encoding utf8NoBOM
+if($SequencesOnly){return}
 $tables = (Invoke-ManagementQuery "select table_schema, table_name from information_schema.tables where table_type='BASE TABLE' and table_schema in ($schemaFilter) order by table_schema, table_name").rows
 $manifest = @()
 

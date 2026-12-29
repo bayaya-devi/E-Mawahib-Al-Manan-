@@ -122,6 +122,16 @@ $$;
       if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($columnList)) { throw "Unable to determine writable columns for $($entry.schema).$($entry.table)." }
       $statements += "insert into `"$($entry.schema)`".`"$($entry.table)`" ($columnList) overriding system value select $columnList from jsonb_populate_recordset(null::`"$($entry.schema)`".`"$($entry.table)`", convert_from(decode('$encodedRows', 'base64'), 'utf8')::jsonb);"
     }
+    $sequenceFile=Join-Path $dataDirectory 'sequences.json'
+    if(Test-Path -LiteralPath $sequenceFile){
+      foreach($sequence in @(Get-Content -LiteralPath $sequenceFile -Raw | ConvertFrom-Json)){
+        if($sequence.schemaname -notmatch '^(auth|storage|public|private)$' -or $sequence.sequencename -notmatch '^[a-z_][a-z0-9_]*$'){throw 'Invalid backup sequence metadata.'}
+        if($null -ne $sequence.last_value){
+          $value=[long]$sequence.last_value
+          $statements += "select setval('$($sequence.schemaname).$($sequence.sequencename)'::regclass,$value,true);"
+        }
+      }
+    }
     $statements += "commit;"
     [IO.File]::WriteAllLines($restoreSql, $statements, [Text.UTF8Encoding]::new($false))
     & (Join-Path $PostgresBin "psql.exe") "--set=ON_ERROR_STOP=1" "--dbname=$databaseUrl" "--file=$restoreSql" | Out-Null
