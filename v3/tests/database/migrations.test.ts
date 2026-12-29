@@ -245,6 +245,8 @@ describe("V3 migrations and RLS", () => {
     expect((await database.query(`select id from public.attendance_records where session_id='${session}'`)).rows).toHaveLength(0);
     expect((await database.query(`select attendance_validated_at from public.course_sessions where id='${session}'`)).rows[0]).toEqual({attendance_validated_at:null});
     await save(false);
+    expect((await database.query(`select id from public.notification_events where entity_id in
+      (select id from public.attendance_records where session_id='${session}')`)).rows).toHaveLength(0);
     expect((await asUser<{result:{rows:unknown[]}}>(users.studentA,`select public.get_student_absences('${users.studentA}',1) result`))[0]?.result.rows).toHaveLength(1);
     await save(true);
     expect((await asUser<{result:{rows:unknown[]}}>(users.studentA,`select public.get_student_absences('${users.studentA}',1) result`))[0]?.result.rows).toHaveLength(0);

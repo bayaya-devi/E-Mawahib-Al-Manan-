@@ -39,6 +39,35 @@ async function login(page:Page,role:"direction"|"teacher"|"student"){
   await expect(page).toHaveURL(role==="direction"?/\/admin\/students$/:new RegExp(`/${role}$`));
 }
 
+test("compares existing role navigation against the released build",async({browser},info)=>{
+  test.skip(!process.env.ATTENDANCE_BASELINE_URL,"Baseline server is enabled by the isolated CI workflow.");
+  test.setTimeout(240000);
+  const results:Record<string,unknown>[]=[];
+  for(const version of ["before","after"] as const)for(const mobile of [false,true])for(const role of ["direction","teacher","student"] as const){
+    const context=await browser.newContext({baseURL:version==="before"?process.env.ATTENDANCE_BASELINE_URL:"http://127.0.0.1:3001",viewport:{width:mobile?360:1440,height:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
+    try{
+      const page=await context.newPage();const cdp=await context.newCDPSession(page);
+      if(mobile){await cdp.send("Network.enable");await cdp.send("Network.emulateNetworkConditions",{offline:false,latency:80,downloadThroughput:4*1024*1024/8,uploadThroughput:1024*1024/8,connectionType:"cellular4g"});await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});}
+      await login(page,role);
+      await cdp.send("Network.setCacheDisabled",{cacheDisabled:true});
+      const coldStart=performance.now();await page.reload();await page.locator("main h1").first().waitFor();await page.waitForLoadState("networkidle");
+      const coldMs=Math.round(performance.now()-coldStart);
+      await cdp.send("Network.setCacheDisabled",{cacheDisabled:false});
+      const home=role==="direction"?"/admin/students":`/${role}`;
+      const target=role==="direction"?"/admin/classes":role==="teacher"?"/teacher/students":"/student/follow-up";
+      const samples:number[]=[];
+      for(let iteration=0;iteration<3;iteration++){
+        const link=page.locator(`a[href="${target}"]`).first();await expect(link).toBeVisible();
+        const started=performance.now();await link.click();await page.waitForURL(`**${target}`);await page.locator("main h1").first().waitFor();
+        samples.push(Math.round(performance.now()-started));
+        await page.goto(home);await page.locator("main h1").first().waitFor();
+      }
+      results.push({version,role,device:mobile?"360px-4G-CPU4x":"1440px-desktop",coldReloadIncludingNetworkIdleMs:coldMs,navigationSamplesMs:samples,medianNavigationMs:[...samples].sort((a,b)=>a-b)[1]});
+    }finally{await context.close();}
+  }
+  await info.attach("comparable-role-performance.json",{body:JSON.stringify({baselineSha:"02dc6527a438f1bf7f4c4a398e1b82643c0853f7",candidateSha:process.env.GITHUB_SHA,kind:"isolated laboratory; fictional data; not field Web Vitals",results},null,2),contentType:"application/json"});
+});
+
 test("real teacher register synchronizes student and administration without notifications",async({browser},info)=>{
   test.setTimeout(240000);
   const teacherContext=await browser.newContext();const studentContext=await browser.newContext();const directionContext=await browser.newContext();
@@ -57,6 +86,10 @@ test("real teacher register synchronizes student and administration without noti
     await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();await expect(teacher.getByText("تم الحفظ بنجاح")).toBeVisible();
     const persisted=await service.from("course_sessions").select("attendance_starts_at,attendance_ends_at").eq("class_id",classroom).single();
     expect(persisted.error).toBeNull();
+    const attendanceRows=await service.from("attendance_records").select("id").eq("student_id",ids.student);
+    expect(attendanceRows.error).toBeNull();expect(attendanceRows.data).toHaveLength(1);
+    const notifications=await service.from("notification_events").select("id").in("entity_id",attendanceRows.data!.map(row=>row.id));
+    expect(notifications.error).toBeNull();expect(notifications.data).toHaveLength(0);
     const savedRegister=await teacherClient.rpc("get_attendance_register");expect(savedRegister.error).toBeNull();
     const savedSession=savedRegister.data.classes.find((c:{id:string})=>c.id===classroom).sessions[0];
     expect(savedSession.start_time).toBe("00:00");expect(savedSession.end_time).toBe(endTime);
@@ -70,7 +103,12 @@ test("real teacher register synchronizes student and administration without noti
     await direction.getByRole("button",{name:"Voir les absences"}).click();await expect(direction.getByRole("cell",{name:"Absent",exact:true})).toBeVisible();
     await captureVariants(direction,info,"admin-real-absence");
     await direction.getByRole("button",{name:"Fermer"}).click();await expect(direction.getByRole("button",{name:"Voir les absences"})).toBeVisible();
-    await teacher.getByRole("button",{name:"حاضر",exact:true}).click();
+    const toggleMs=await teacher.getByRole("button",{name:"حاضر",exact:true}).evaluate(async element=>{
+      const started=performance.now();(element as HTMLButtonElement).click();
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));return performance.now()-started;
+    });
+    await expect(teacher.getByRole("button",{name:"حاضر",exact:true})).toHaveAttribute("aria-pressed","true");
+    await info.attach("attendance-interaction.json",{body:JSON.stringify({toggleToNextFrameMs:toggleMs}),contentType:"application/json"});
     await captureVariants(teacher,info,"teacher-selected");
     await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();
     await expect(teacher.getByText("تم الحفظ بنجاح")).toBeVisible();

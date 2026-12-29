@@ -102,6 +102,35 @@ grant execute on function public.save_class_attendance(uuid,time,time,jsonb) to 
 -- executable would bypass the full-roster and actual-window validation above.
 revoke execute on function public.teacher_save_attendance(uuid,jsonb) from authenticated;
 
+-- Keep legacy notification behavior, but the new register is consultation-only:
+-- no notification event or delivery may be generated for its validated sessions.
+create or replace function public.attendance_notification_trigger()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+declare school uuid; event_id uuid; event_name text; event_title text; event_body text;
+begin
+  if exists(select 1 from public.course_sessions where id=new.session_id and attendance_validated_at is not null)
+    or new.status not in ('absent','late')
+    or (tg_op='UPDATE' and old.status=new.status and old.minutes_late=new.minutes_late) then return new; end if;
+  begin
+    select c.school_id into school from public.course_sessions s join public.classes c on c.id=s.class_id where s.id=new.session_id;
+    event_name:=case when new.status='absent' then 'STUDENT_ABSENT' else 'STUDENT_LATE' end;
+    event_title:=case when new.status='absent' then 'تسجيل غياب' else 'تسجيل تأخر' end;
+    event_body:=case when new.status='absent' then 'تم تسجيل غياب الطالب عن الحصة.' else 'تم تسجيل تأخر الطالب عن الحصة.' end;
+    insert into public.notification_events(school_id,event_type,category,priority,subject_user_id,entity_type,entity_id,
+      title,body,href,dedup_key,created_by)
+    values(school,event_name,'attendance','important',new.student_id,'attendance_record',new.id,
+      event_title,event_body,null,event_name||':'||new.id::text||':'||new.status::text,new.recorded_by)
+    on conflict(dedup_key) do update set body=excluded.body returning id into event_id;
+    perform public.route_notification_event(event_id);
+  exception when others then
+    insert into public.audit_logs(actor_id,school_id,action,entity_type,entity_id,metadata)
+    values(new.recorded_by,school,'notification.routing_failed','attendance_record',new.id,
+      jsonb_build_object('error_code',sqlstate,'error_message',left(sqlerrm,240),'event_type',event_name));
+  end;
+  return new;
+end;
+$$;
+
 -- Guard legacy RPCs as well as direct writes once a register has been validated.
 create function public.guard_validated_attendance()
 returns trigger language plpgsql security definer set search_path=public,pg_temp as $$

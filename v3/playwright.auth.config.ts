@@ -21,7 +21,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
-  webServer: {
+  webServer: [{
     // Use a prepared production build: route compilation must not influence Auth timing.
     command: "node ./node_modules/next/dist/bin/next start --port 3001",
     url: "http://127.0.0.1:3001/ready",
@@ -38,5 +38,21 @@ export default defineConfig({
       APP_BASE_URL: "http://127.0.0.1:3001",
       MAINTENANCE_MODE: "0",
     },
-  },
+  }, ...(process.env.ATTENDANCE_BASELINE_URL ? [{
+    command: "node ./node_modules/next/dist/bin/next start /tmp/dar-attendance-baseline --port 3002",
+    url: "http://127.0.0.1:3002/ready",
+    reuseExistingServer: false,
+    timeout: 180_000,
+    env: {
+      NEXT_DIST_DIR: ".next-baseline",
+      NEXT_PUBLIC_APP_ENV: "development",
+      NEXT_PUBLIC_SUPABASE_URL: required("NEXT_PUBLIC_SUPABASE_URL"),
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: required("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+      SUPABASE_SERVICE_ROLE_KEY: required("SUPABASE_SERVICE_ROLE_KEY"),
+      INTERACTION_HMAC_KEY: "isolated-baseline-interaction-hmac-key-2026",
+      AUTH_INTERNAL_EMAIL_DOMAIN: "accounts.test.invalid",
+      APP_BASE_URL: "http://127.0.0.1:3002",
+      MAINTENANCE_MODE: "0",
+    },
+  }] : [])],
 });

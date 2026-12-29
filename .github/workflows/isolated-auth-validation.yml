@@ -29,7 +29,7 @@ jobs:
           version: 3.8.0
       - run: npm ci
       - name: Non-regression checks
-        run: npm run lint && npm run typecheck && npm run test:run
+        run: npm run security:secrets && npm run security:audit && npm run lint && npm run typecheck && npm run test:run
       - name: Start isolated Supabase
         run: supabase start --exclude inbucket
       - name: Export ephemeral local credentials
@@ -46,12 +46,23 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build isolated production application
         run: NEXT_DIST_DIR=.next-auth-e2e NEXT_PUBLIC_APP_ENV=development npm run build
+      - name: Build released baseline for comparable performance measurements
+        shell: bash
+        run: |
+          git fetch origin 02dc6527a438f1bf7f4c4a398e1b82643c0853f7 --depth=1
+          mkdir -p /tmp/dar-attendance-baseline
+          git archive 02dc6527a438f1bf7f4c4a398e1b82643c0853f7 v3 | tar -x -C /tmp/dar-attendance-baseline --strip-components=1
+          ln -s "$PWD/node_modules" /tmp/dar-attendance-baseline/node_modules
+          # Same loopback-only CSP instrumentation for both builds; no production credential.
+          cp next.config.ts /tmp/dar-attendance-baseline/next.config.ts
+          cd /tmp/dar-attendance-baseline
+          NEXT_DIST_DIR=.next-baseline NEXT_PUBLIC_APP_ENV=development npm run build
       - name: Run real Auth lifecycle
         run: AUTH_E2E_SUITE=lifecycle npx playwright test --config=playwright.auth.config.ts tests/e2e-real/auth-lifecycle.spec.ts
       - name: Reset isolated fixtures
         run: supabase db reset --local
       - name: Run real attendance inter-account flow
-        run: AUTH_E2E_SUITE=attendance npx playwright test --config=playwright.auth.config.ts tests/e2e-real/attendance.spec.ts
+        run: AUTH_E2E_SUITE=attendance ATTENDANCE_BASELINE_URL=http://127.0.0.1:3002 npx playwright test --config=playwright.auth.config.ts tests/e2e-real/attendance.spec.ts
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4

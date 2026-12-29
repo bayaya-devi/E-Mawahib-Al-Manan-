@@ -46,9 +46,11 @@ function Invoke-ManagementQuery([string]$Sql) {
 }
 
 $schemaFilter = ($Schemas | ForEach-Object { "'$($_.Replace("'", "''"))'" }) -join ','
-$sequences=(Invoke-ManagementQuery "select schemaname,sequencename,last_value from pg_sequences where schemaname in ($schemaFilter) order by schemaname,sequencename").rows
-ConvertTo-Json -InputObject @($sequences) -Depth 10 | Set-Content -LiteralPath (Join-Path $target 'sequences.json') -Encoding utf8NoBOM
-if($SequencesOnly){return}
+function Export-Sequences {
+  $sequences=(Invoke-ManagementQuery "select schemaname,sequencename,last_value from pg_sequences where schemaname in ($schemaFilter) order by schemaname,sequencename").rows
+  ConvertTo-Json -InputObject @($sequences) -Depth 10 | Set-Content -LiteralPath (Join-Path $target 'sequences.json') -Encoding utf8NoBOM
+}
+if($SequencesOnly){Export-Sequences;return}
 $tables = (Invoke-ManagementQuery "select table_schema, table_name from information_schema.tables where table_type='BASE TABLE' and table_schema in ($schemaFilter) order by table_schema, table_name").rows
 $manifest = @()
 
@@ -66,5 +68,6 @@ foreach ($table in $tables) {
   $manifest += [ordered]@{ schema = $schema; table = $name; file = $fileName; rowCount = $payload.rows.Count }
 }
 
+Export-Sequences
 $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $target "manifest.json") -Encoding utf8NoBOM
 [pscustomobject]@{ schemas = $Schemas; tableCount = $manifest.Count; rowCount = ($manifest | Measure-Object -Property rowCount -Sum).Sum } | ConvertTo-Json -Compress

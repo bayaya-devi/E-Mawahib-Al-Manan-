@@ -137,6 +137,27 @@ $$;
     & (Join-Path $PostgresBin "psql.exe") "--set=ON_ERROR_STOP=1" "--dbname=$databaseUrl" "--file=$restoreSql" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Restore failed for protected Auth or Storage data." }
   }
+  & (Join-Path $PostgresBin 'psql.exe') --no-password --set=ON_ERROR_STOP=1 "--dbname=$databaseUrl" -c @'
+do $$
+declare fk record; predicates text; populated text; invalid boolean;
+begin
+  for fk in select c.* from pg_constraint c join pg_class t on t.oid=c.conrelid
+    join pg_namespace n on n.oid=t.relnamespace
+    where c.contype='f' and c.convalidated and n.nspname in ('public','private','auth','storage') loop
+    select string_agg(format('child.%I = parent.%I',a.attname,b.attname),' and '),
+      string_agg(format('child.%I is not null',a.attname),' and ')
+      into predicates,populated
+      from unnest(fk.conkey,fk.confkey) keys(child_key,parent_key)
+      join pg_attribute a on a.attrelid=fk.conrelid and a.attnum=keys.child_key
+      join pg_attribute b on b.attrelid=fk.confrelid and b.attnum=keys.parent_key;
+    execute format('select exists(select 1 from %s child where %s and not exists(select 1 from %s parent where %s))',
+      fk.conrelid::regclass,populated,fk.confrelid::regclass,predicates) into invalid;
+    if invalid then raise exception 'Restored relationship verification failed: %',fk.conname; end if;
+  end loop;
+end;
+$$;
+'@ | Out-Null
+  if($LASTEXITCODE -ne 0){throw 'Restored relational integrity verification failed.'}
   $counts = & (Join-Path $PostgresBin "psql.exe") "--set=ON_ERROR_STOP=1" "--dbname=$databaseUrl" "-At" "-F" "|" "-c" @"
 select
   (select count(*) from public.profiles),
@@ -171,6 +192,9 @@ select jsonb_build_object(
     counts = $counts
     source = $encrypted
     migrationVerified = $migrationVerified
+    migrationSha256 = if($VerifyMigration){(Get-FileHash -LiteralPath $VerifyMigration -Algorithm SHA256).Hash}else{$null}
+    relationshipsVerified = $true
+    verifiedAt = [DateTime]::UtcNow.ToString('o')
   }
   $verification | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $BackupRoot 'restore-verification.json') -Encoding utf8NoBOM
   $verification | ConvertTo-Json -Compress
