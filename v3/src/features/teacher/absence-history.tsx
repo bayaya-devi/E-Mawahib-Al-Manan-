@@ -3,7 +3,7 @@ import { useEffect,useState } from "react";
 import { Button,Dialog } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import "./attendance.css";
-type Absence={id:string;start:string;end:string};
+type Absence={id:string;start:string;end:string;day:string;start_time:string;end_time:string};
 export function AbsenceHistory({studentId,french=false}:{studentId?:string;french?:boolean}){
   const [page,setPage]=useState(1);const [rows,setRows]=useState<Absence[]>([]);
   const [busy,setBusy]=useState(true);const [error,setError]=useState(false);
@@ -15,11 +15,10 @@ export function AbsenceHistory({studentId,french=false}:{studentId?:string;frenc
       if(result.error)throw Error();if(active){const value=result.data as unknown as {rows:Absence[];total:number};setRows(value.rows);setTotal(value.total);}
     }catch{if(active)setError(true);}finally{if(active)setBusy(false);}}
     void load();return()=>{active=false;};},[studentId,page]);
-  const date=(value:string)=>new Intl.DateTimeFormat("fr-MA",{timeZone:"Africa/Casablanca",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(value));
-  const time=(value:string)=>new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Casablanca",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(value));
+  const date=(value:string)=>value.split("-").reverse().join("/");
   return <div dir={french?"ltr":"rtl"} aria-busy={busy}>
     {error?<p role="alert">{french?"Chargement impossible.":"تعذر تحميل الغيابات"}</p>:busy?<p role="status">{french?"Chargement…":"جار التحميل"}</p>:!rows.length?<p>{french?"Aucune absence":"لا توجد غيابات"}</p>:<>
-    <table className="absence-table"><thead><tr>{!french?<th>الحالة</th>:null}<th>{french?"Date":"التاريخ"}</th><th>{french?"Séance":"التوقيت"}</th>{french?<th>Statut</th>:<th>السبب</th>}</tr></thead><tbody>{rows.map(r=><tr key={r.id}>{!french?<td className="absence-status">غياب</td>:null}<td dir="ltr">{date(r.start)}</td><td dir="ltr">{time(r.start)}–{time(r.end)}</td>{french?<td className="absence-status">Absent</td>:<td className="absence-reason">—</td>}</tr>)}</tbody></table>
+    <table className="absence-table"><thead><tr>{!french?<th>الحالة</th>:null}<th>{french?"Date":"التاريخ"}</th><th>{french?"Séance":"التوقيت"}</th>{french?<th>Statut</th>:<th>السبب</th>}</tr></thead><tbody>{rows.map(r=><tr key={r.id}>{!french?<td className="absence-status">غياب</td>:null}<td dir="ltr">{date(r.day)}</td><td dir="ltr">{r.start_time}–{r.end_time}</td>{french?<td className="absence-status">Absent</td>:<td className="absence-reason">—</td>}</tr>)}</tbody></table>
     {total>10?<div className="absence-pagination"><Button disabled={busy||page===1} onClick={()=>changePage(page-1)}>{french?"Précédent":"السابق"}</Button><span dir="ltr">{page}/{Math.ceil(total/10)}</span><Button disabled={busy||page*10>=total} onClick={()=>changePage(page+1)}>{french?"Suivant":"التالي"}</Button></div>:null}</>}
   </div>;
 }

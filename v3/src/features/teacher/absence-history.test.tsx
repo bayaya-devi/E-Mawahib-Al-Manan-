@@ -5,7 +5,7 @@ import { AbsenceHistory,AdminAbsenceDialog } from "./absence-history";
 const rpc=vi.fn();
 vi.mock("@/lib/supabase/client",()=>({createClient:()=>({rpc,auth:{getUser:async()=>({data:{user:{id:"self"}}})}})}));
 afterEach(()=>{cleanup();rpc.mockReset();});
-const row={id:"absence-a",start:"2026-12-15T17:00:00Z",end:"2026-12-15T19:00:00Z"};
+const row={id:"absence-a",start:"2026-12-15T17:00:00Z",end:"2026-12-15T19:00:00Z",day:"2026-12-15",start_time:"18:00",end_time:"20:00"};
 describe("read-only absence history",()=>{
   it("requests only the signed-in student's absences and paginates by ten",async()=>{
     rpc.mockResolvedValue({data:{rows:[row],total:11},error:null});

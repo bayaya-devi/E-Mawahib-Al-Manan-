@@ -16,7 +16,7 @@ create function public.save_class_attendance(target_class uuid, start_time time,
 returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   actor uuid := auth.uid();
-  today date := (statement_timestamp() at time zone 'Africa/Casablanca')::date;
+  today date := (clock_timestamp() at time zone 'Africa/Casablanca')::date;
   actual_start timestamptz;
   actual_end timestamptz;
   selected_session public.course_sessions%rowtype;
@@ -30,10 +30,11 @@ begin
   -- Serialize all submissions for this class, including double clicks and other teachers.
   perform 1 from public.classes where id=target_class and status='active' and public.is_school_member(school_id) for update;
   if not found then raise exception 'attendance_forbidden'; end if;
+  if today<>(clock_timestamp() at time zone 'Africa/Casablanca')::date then raise exception 'attendance_window_closed'; end if;
   actual_start := (today + start_time) at time zone 'Africa/Casablanca';
   actual_end := (today + end_time) at time zone 'Africa/Casablanca';
   if actual_start is null or actual_end is null or actual_end<=actual_start
-    or statement_timestamp()<actual_start or statement_timestamp()>=actual_end then
+    or clock_timestamp()<actual_start or clock_timestamp()>=actual_end then
     raise exception 'attendance_window_closed';
   end if;
   select * into selected_session from public.course_sessions
@@ -80,13 +81,14 @@ begin
        except select (r->>'student_id')::uuid from jsonb_array_elements(rows) r)
     ) then raise exception 'attendance_invalid_roster'; end if;
   update public.course_sessions set attendance_starts_at=actual_start,attendance_ends_at=actual_end,
-    attendance_validated_at=coalesce(attendance_validated_at,statement_timestamp()) where id=selected_session.id;
-  insert into public.attendance_records(session_id,student_id,status,recorded_by)
+    attendance_validated_at=coalesce(attendance_validated_at,clock_timestamp()) where id=selected_session.id;
+  insert into public.attendance_records(session_id,student_id,status,recorded_by,recorded_at)
     select selected_session.id,(r->>'student_id')::uuid,
-      (case when (r->>'present')::boolean then 'present' else 'absent' end)::public.attendance_status,actor
+      (case when (r->>'present')::boolean then 'present' else 'absent' end)::public.attendance_status,actor,clock_timestamp()
     from jsonb_array_elements(rows) r
     on conflict(session_id,student_id) do update set status=excluded.status,minutes_late=0,
-      recorded_by=excluded.recorded_by,recorded_at=statement_timestamp();
+      recorded_by=excluded.recorded_by,recorded_at=clock_timestamp();
+  if clock_timestamp()>=actual_end then raise exception 'attendance_window_closed'; end if;
   insert into public.audit_logs(actor_id,school_id,action,entity_type,entity_id)
     select actor,school_id,'attendance.validated','course_session',selected_session.id
     from public.classes where id=target_class;
@@ -122,9 +124,9 @@ begin
       if tg_op='DELETE' or actor is distinct from s.teacher_id or not public.has_role('teacher')
         or not exists(select 1 from public.profiles where id=actor and status='active' and deleted_at is null)
         or not exists(select 1 from public.class_teacher_assignments where class_id=s.class_id and teacher_id=actor and status='active')
-        or statement_timestamp()<s.attendance_starts_at or statement_timestamp()>=s.attendance_ends_at
+        or clock_timestamp()<s.attendance_starts_at or clock_timestamp()>=s.attendance_ends_at
         or (s.attendance_starts_at at time zone 'Africa/Casablanca')::date<>
-          (statement_timestamp() at time zone 'Africa/Casablanca')::date
+          (clock_timestamp() at time zone 'Africa/Casablanca')::date
         or s.status<>'scheduled' then raise exception 'attendance_locked'; end if;
       if new.status not in ('present','absent') or new.minutes_late<>0 then raise exception 'attendance_invalid_status'; end if;
       if tg_op='UPDATE' and (new.session_id<>old.session_id or new.student_id<>old.student_id) then
@@ -145,12 +147,17 @@ returns jsonb language plpgsql stable security definer set search_path=public,pg
 declare actor uuid:=auth.uid(); result jsonb;
 begin
   if actor is null or not public.has_role('teacher') then raise exception 'attendance_forbidden'; end if;
-  select jsonb_build_object('now',statement_timestamp(),'classes',coalesce(jsonb_agg(jsonb_build_object(
+  select jsonb_build_object('now',statement_timestamp(),
+    'day',to_char(statement_timestamp() at time zone 'Africa/Casablanca','YYYY-MM-DD'),
+    'local_now',to_char(statement_timestamp() at time zone 'Africa/Casablanca','YYYY-MM-DD"T"HH24:MI:SS'),
+    'classes',coalesce(jsonb_agg(jsonb_build_object(
     'id',c.id,'name',c.name,
     'students',(select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.display_name) order by p.display_name),'[]')
       from public.class_enrollments e join public.profiles p on p.id=e.student_id
       where e.class_id=c.id and e.status='active' and p.status='active' and p.deleted_at is null),
     'sessions',(select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'start',s.attendance_starts_at,'end',s.attendance_ends_at,
+      'start_time',to_char(s.attendance_starts_at at time zone 'Africa/Casablanca','HH24:MI'),
+      'end_time',to_char(s.attendance_ends_at at time zone 'Africa/Casablanca','HH24:MI'),
       'present',(select coalesce(jsonb_agg(a.student_id),'[]') from public.attendance_records a where a.session_id=s.id and a.status='present'))
       order by s.attendance_starts_at desc),'[]') from public.course_sessions s
       where s.class_id=c.id and s.teacher_id=actor and s.attendance_validated_at is not null
@@ -176,7 +183,10 @@ begin
     'rows',(select coalesce(jsonb_agg(r),'[]') from (
     -- Legacy records were explicitly saved by the previous register. Preserve
     -- their recorded session hours without inventing retrospective actual hours.
-    select a.id,coalesce(s.attendance_starts_at,s.starts_at) as start,coalesce(s.attendance_ends_at,s.ends_at) as "end"
+    select a.id,coalesce(s.attendance_starts_at,s.starts_at) as start,coalesce(s.attendance_ends_at,s.ends_at) as "end",
+      to_char(coalesce(s.attendance_starts_at,s.starts_at) at time zone 'Africa/Casablanca','YYYY-MM-DD') as day,
+      to_char(coalesce(s.attendance_starts_at,s.starts_at) at time zone 'Africa/Casablanca','HH24:MI') as start_time,
+      to_char(coalesce(s.attendance_ends_at,s.ends_at) at time zone 'Africa/Casablanca','HH24:MI') as end_time
     from public.attendance_records a join public.course_sessions s on s.id=a.session_id
     where a.student_id=target_student and a.status='absent'
     order by coalesce(s.attendance_starts_at,s.starts_at) desc,a.id limit 10 offset ((page_number-1)::bigint*10)

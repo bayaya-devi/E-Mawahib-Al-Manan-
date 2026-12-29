@@ -5,8 +5,17 @@ import { AttendanceRegister } from "./attendance-register";
 const rpc=vi.fn();
 vi.mock("@/lib/supabase/client",()=>({createClient:()=>({rpc})}));
 afterEach(()=>{cleanup();rpc.mockReset();});
-const data={now:"2026-12-16T12:00:00Z",classes:[{id:"class-a",name:"1A",students:[{id:"a",name:"عبد الرحمن"},{id:"b",name:"سعد"}],sessions:[]}]};
+const data={now:"2026-12-16T12:00:00Z",day:"2026-12-16",local_now:"2026-12-16T12:00:00",classes:[{id:"class-a",name:"1A",students:[{id:"a",name:"عبد الرحمن"},{id:"b",name:"سعد"}],sessions:[]}]};
 describe("compact attendance register",()=>{
+  it("uses authoritative local dates and hours even when client timezone data differs",async()=>{
+    rpc.mockResolvedValue({error:null,data:{...data,now:"2026-12-16T23:30:00Z",day:"2026-12-17",local_now:"2026-12-17T00:30:00",classes:[{...data.classes[0],sessions:[{id:"saved",start:"2026-12-16T23:00:00Z",end:"2026-12-17T01:00:00Z",start_time:"00:00",end_time:"02:00",present:["a"]}]}]}});
+    render(<AttendanceRegister/>);await screen.findByText("17 دجنبر 2026");
+    expect(screen.getByLabelText("بداية الحصة")).toHaveValue("00:00");
+    expect(screen.getByLabelText("نهاية الحصة")).toHaveValue("02:00");
+    expect(screen.getByLabelText("بداية الحصة")).toBeDisabled();
+    expect(screen.queryByText("انتهت الحصة")).toBeNull();
+    expect(screen.getAllByRole("button",{name:"حاضر"})[0]).toHaveAttribute("aria-pressed","true");
+  });
   it("keeps draft toggles local and saves the complete roster once",async()=>{
     rpc.mockImplementation(async(name:string)=>({data:name==="get_attendance_register"?data:"session-a",error:null}));
     render(<AttendanceRegister/>);await screen.findByText("عبد الرحمن");

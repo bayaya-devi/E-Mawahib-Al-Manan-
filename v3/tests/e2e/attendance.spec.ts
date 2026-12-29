@@ -1,11 +1,11 @@
 import { test,expect } from "@playwright/test";
 test("teacher register stays compact and preserves validated attendance",async({page},info)=>{
-  const now=new Date();let saved=false;
-  const start=new Date(now);start.setHours(0,0,0,0);
-  const end=new Date(start);end.setDate(end.getDate()+1);
-  await page.route("**/rest/v1/rpc/get_attendance_register",r=>r.fulfill({json:{now:now.toISOString(),classes:[{
+  const now=new Date("2026-12-29T12:00:00Z");let saved=false;
+  const start=new Date("2026-12-29T00:00:00Z");
+  const end=new Date("2026-12-29T23:59:00Z");
+  await page.route("**/rest/v1/rpc/get_attendance_register",r=>r.fulfill({json:{now:now.toISOString(),day:"2026-12-29",local_now:"2026-12-29T12:00:00",classes:[{
     id:"20000000-0000-4000-8000-000000000001",name:"1A",students:[{id:"a",name:"عبد الرحمن"},{id:"b",name:"سعد"}],
-    sessions:saved?[{id:"session-a",start:start.toISOString(),end:end.toISOString(),present:["a"]}]:[]}]}}));
+    sessions:saved?[{id:"session-a",start:start.toISOString(),end:end.toISOString(),start_time:"00:00",end_time:"23:59",present:["a"]}]:[]}]}}));
   await page.route("**/rest/v1/rpc/save_class_attendance",async r=>{
     expect(r.request().postDataJSON().rows).toEqual([{student_id:"a",present:true},{student_id:"b",present:false}]);
     saved=true;await r.fulfill({json:"session-a"});
@@ -33,7 +33,7 @@ test("student absence history is read-only, paginated and compact",async({page},
     expect(request.target_student).toBeUndefined();
     const pageNumber=request.page_number;
     await route.fulfill({json:{total:12,rows:Array.from({length:pageNumber===1?10:2},(_,i)=>({
-      id:`absence-${pageNumber}-${i}`,start:"2026-12-15T17:00:00Z",end:"2026-12-15T19:00:00Z"
+      id:`absence-${pageNumber}-${i}`,start:"2026-12-15T17:00:00Z",end:"2026-12-15T19:00:00Z",day:"2026-12-15",start_time:"18:00",end_time:"20:00"
     }))}});
   });
   await page.goto("/student/absences");
