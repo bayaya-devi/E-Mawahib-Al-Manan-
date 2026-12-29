@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { test,expect,type Page,type TestInfo } from "@playwright/test";
+import { test,expect,type Browser,type Page,type TestInfo } from "@playwright/test";
 
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
 if(!url||!["localhost","127.0.0.1"].includes(new URL(url).hostname))throw Error("Attendance writes require isolated local Supabase.");
@@ -44,7 +44,7 @@ async function login(page:Page,role:"direction"|"teacher"|"student"){
   await expect(page).toHaveURL(role==="direction"?/\/admin\/students$/:new RegExp(`/${role}$`));
 }
 
-test("compares existing role navigation against the released build",async({browser},info)=>{
+async function compareNavigation(browser:Browser,info:TestInfo){
   test.skip(!process.env.ATTENDANCE_BASELINE_URL,"Baseline server is enabled by the isolated CI workflow.");
   test.setTimeout(480000);
   const results:Record<string,unknown>[]=[];
@@ -64,7 +64,7 @@ test("compares existing role navigation against the released build",async({brows
       const destinationTitle=role==="direction"?"Classes":role==="teacher"?"الطلاب":"متابعة الحفظ";
       const samples:number[]=[];
       for(let iteration=0;iteration<3;iteration++){
-        const link=page.locator(`a[href="${target}"]`).first();await expect(link).toBeVisible();
+        const link=page.locator(`a[href="${target}"]`).filter({visible:true}).first();await expect(link).toBeVisible();
         const started=performance.now();await link.click();await page.waitForURL(`**${target}`);await page.getByRole("heading",{name:destinationTitle,exact:true}).waitFor();
         samples.push(Math.round(performance.now()-started));
         await page.goto(home);await page.locator(homeReady).first().waitFor();
@@ -73,7 +73,7 @@ test("compares existing role navigation against the released build",async({brows
     }finally{await context.close();}
   }
   await info.attach("comparable-role-performance.json",{body:JSON.stringify({baselineSha:"02dc6527a438f1bf7f4c4a398e1b82643c0853f7",candidateSha:process.env.GITHUB_SHA,kind:"isolated laboratory; fictional data; not field Web Vitals",results},null,2),contentType:"application/json"});
-});
+}
 
 test("real teacher register synchronizes student and administration without notifications",async({browser},info)=>{
   test.setTimeout(240000);
@@ -133,6 +133,10 @@ test("real teacher register synchronizes student and administration without noti
     await captureVariants(teacher,info,"teacher-locked");
     expect((await teacherClient.rpc("save_class_attendance",{target_class:classroom,start_time:"00:00",end_time:endTime,rows:[{student_id:ids.student,present:false}]})).error).not.toBeNull();
   }finally{await teacherContext.close();await studentContext.close();await directionContext.close();}
+});
+
+test("compares existing role navigation against the released build",async({browser},info)=>{
+  await compareNavigation(browser,info);
 });
 
 async function captureVariants(page:Page,info:TestInfo,name:string){
