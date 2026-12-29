@@ -60,10 +60,11 @@ test("compares existing role navigation against the released build",async({brows
       await cdp.send("Network.setCacheDisabled",{cacheDisabled:false});
       const home=role==="direction"?"/admin/students":`/${role}`;
       const target=role==="direction"?"/admin/classes":role==="teacher"?"/teacher/students":"/student/follow-up";
+      const destinationTitle=role==="direction"?"Classes":role==="teacher"?"الطلاب":"متابعة الحفظ";
       const samples:number[]=[];
       for(let iteration=0;iteration<3;iteration++){
         const link=page.locator(`a[href="${target}"]`).first();await expect(link).toBeVisible();
-        const started=performance.now();await link.click();await page.waitForURL(`**${target}`);await page.locator("main h1").first().waitFor();
+        const started=performance.now();await link.click();await page.waitForURL(`**${target}`);await page.getByRole("heading",{name:destinationTitle,exact:true}).waitFor();
         samples.push(Math.round(performance.now()-started));
         await page.goto(home);await page.locator("main h1").first().waitFor();
       }
@@ -98,6 +99,10 @@ test("real teacher register synchronizes student and administration without noti
     const savedRegister=await teacherClient.rpc("get_attendance_register");expect(savedRegister.error).toBeNull();
     const savedSession=savedRegister.data.classes.find((c:{id:string})=>c.id===classroom).sessions[0];
     expect(savedSession.start_time).toBe("00:00");expect(savedSession.end_time).toBe(endTime);
+    const repeated=await Promise.all([0,1].map(()=>teacherClient.rpc("save_class_attendance",{target_class:classroom,start_time:"00:00",end_time:endTime,rows:[ids.student,ids.second].map(student_id=>({student_id,present:false}))})));
+    for(const result of repeated){expect(result.error).toBeNull();expect(result.data).toBe(savedSession.id);}
+    expect((await service.from("course_sessions").select("id").eq("class_id",classroom)).data).toHaveLength(1);
+    expect((await service.from("attendance_records").select("id").eq("session_id",savedSession.id)).data).toHaveLength(2);
     await captureVariants(teacher,info,"teacher-real-saved");
     await login(student,"student");await student.goto("/student/absences");
     await expect(student.getByRole("cell",{name:"غياب",exact:true})).toBeVisible();
