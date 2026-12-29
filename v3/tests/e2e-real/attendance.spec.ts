@@ -49,7 +49,7 @@ test("compares existing role navigation against the released build",async({brows
   test.setTimeout(240000);
   const results:Record<string,unknown>[]=[];
   for(const version of ["before","after"] as const)for(const mobile of [false,true])for(const role of ["direction","teacher","student"] as const){
-    const context=await browser.newContext({baseURL:version==="before"?process.env.ATTENDANCE_BASELINE_URL:"http://127.0.0.1:3001",viewport:{width:mobile?360:1440,height:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
+    const context=await browser.newContext({baseURL:version==="before"?process.env.ATTENDANCE_BASELINE_URL!:"http://127.0.0.1:3001",viewport:{width:mobile?360:1440,height:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
     try{
       const page=await context.newPage();const cdp=await context.newCDPSession(page);
       if(mobile){await cdp.send("Network.enable");await cdp.send("Network.emulateNetworkConditions",{offline:false,latency:80,downloadThroughput:4*1024*1024/8,uploadThroughput:1024*1024/8,connectionType:"cellular4g"});await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});}
