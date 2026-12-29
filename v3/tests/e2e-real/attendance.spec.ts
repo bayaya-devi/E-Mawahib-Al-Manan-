@@ -55,6 +55,11 @@ test("real teacher register synchronizes student and administration without noti
     await teacher.getByLabel("بداية الحصة").fill("00:00");await teacher.getByLabel("نهاية الحصة").fill(endTime);
     expect((await service.from("attendance_records").select("id").eq("student_id",ids.student)).data).toHaveLength(0);
     await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();await expect(teacher.getByText("تم الحفظ بنجاح")).toBeVisible();
+    const persisted=await service.from("course_sessions").select("attendance_starts_at,attendance_ends_at").eq("class_id",classroom).single();
+    expect(persisted.error).toBeNull();
+    const clock=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Casablanca",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+    expect(clock.format(new Date(persisted.data!.attendance_starts_at))).toBe("00:00");
+    expect(clock.format(new Date(persisted.data!.attendance_ends_at))).toBe(endTime);
     await captureVariants(teacher,info,"teacher-real-saved");
     await login(student,"student");await student.goto("/student/absences");
     await expect(student.getByRole("cell",{name:"غياب",exact:true})).toBeVisible();
@@ -83,7 +88,7 @@ test("real teacher register synchronizes student and administration without noti
 async function captureVariants(page:Page,info:TestInfo,name:string){
   for(const width of [320,1920]) for(const colorScheme of ["light","dark"] as const){
     await page.setViewportSize({width,height:900});await page.emulateMedia({colorScheme});
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),{message:"Responsive layout must settle without horizontal overflow"}).toBe(true);
     await page.screenshot({path:info.outputPath(`${name}-${width}-${colorScheme}.png`),fullPage:true});
   }
 }
