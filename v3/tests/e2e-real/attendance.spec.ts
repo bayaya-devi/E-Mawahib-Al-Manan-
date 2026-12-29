@@ -27,6 +27,11 @@ test.beforeAll(async()=>{
   expect(c.error).toBeNull();classroom=c.data!.id;
   expect((await service.from("class_enrollments").insert({class_id:classroom,student_id:ids.student,status:"active",created_by:ids.direction})).error).toBeNull();
   expect((await service.from("class_teacher_assignments").insert({class_id:classroom,teacher_id:ids.teacher,status:"active",created_by:ids.direction})).error).toBeNull();
+  const second=await service.auth.admin.createUser({email:"attendance-second@accounts.test.invalid",password,email_confirm:true});
+  expect(second.error).toBeNull();ids.second=second.data.user!.id;
+  expect((await service.rpc("provision_account_data",{target_user_id:ids.second,target_login_alias:"s_attendance.second",target_first_name:"Attendance",target_last_name:"Second",target_roles:["student"],target_school_id:school,actor_user_id:ids.direction,target_locale:"ar"})).error).toBeNull();
+  expect((await service.rpc("set_account_status",{target_user_id:ids.second,target_status:"active",target_suspension_reason:null,actor_user_id:ids.direction,target_school_id:school})).error).toBeNull();
+  expect((await service.from("class_enrollments").insert({class_id:classroom,student_id:ids.second,status:"active",created_by:ids.direction})).error).toBeNull();
 });
 
 async function login(page:Page,role:"direction"|"teacher"|"student"){
@@ -103,11 +108,12 @@ test("real teacher register synchronizes student and administration without noti
     await direction.getByRole("button",{name:"Voir les absences"}).click();await expect(direction.getByRole("cell",{name:"Absent",exact:true})).toBeVisible();
     await captureVariants(direction,info,"admin-real-absence");
     await direction.getByRole("button",{name:"Fermer"}).click();await expect(direction.getByRole("button",{name:"Voir les absences"})).toBeVisible();
-    const toggleMs=await teacher.getByRole("button",{name:"حاضر",exact:true}).evaluate(async element=>{
+    const toggleMs=await teacher.getByRole("button",{name:"حاضر",exact:true}).first().evaluate(async element=>{
       const started=performance.now();(element as HTMLButtonElement).click();
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));return performance.now()-started;
     });
-    await expect(teacher.getByRole("button",{name:"حاضر",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(teacher.getByRole("button",{name:"حاضر",exact:true}).first()).toHaveAttribute("aria-pressed","true");
+    await teacher.getByRole("button",{name:"حاضر",exact:true}).nth(1).click();
     await info.attach("attendance-interaction.json",{body:JSON.stringify({toggleToNextFrameMs:toggleMs}),contentType:"application/json"});
     await captureVariants(teacher,info,"teacher-selected");
     await teacher.getByRole("button",{name:"حفظ الحضور والغياب"}).click();
