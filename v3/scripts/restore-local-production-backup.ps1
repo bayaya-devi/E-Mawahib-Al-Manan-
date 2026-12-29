@@ -172,6 +172,7 @@ select
   $migrationVerified=$false
   if($VerifyMigration){
     $fingerprintSql=@'
+set time zone 'UTC';
 select jsonb_build_object(
  'attendance',(select md5(coalesce(jsonb_agg(to_jsonb(t) order by id)::text,'[]')) from public.attendance_records t),
  'sessions',(select md5(coalesce(jsonb_agg(to_jsonb(t)-array['attendance_starts_at','attendance_ends_at','attendance_validated_at','attendance_exceptional'] order by id)::text,'[]')) from public.course_sessions t),
@@ -193,6 +194,7 @@ select jsonb_build_object(
     source = $encrypted
     migrationVerified = $migrationVerified
     migrationSha256 = if($VerifyMigration){(Get-FileHash -LiteralPath $VerifyMigration -Algorithm SHA256).Hash}else{$null}
+    historicalFingerprint = if($VerifyMigration){($before | Select-Object -Last 1) | ConvertFrom-Json}else{$null}
     relationshipsVerified = $true
     verifiedAt = [DateTime]::UtcNow.ToString('o')
   }
