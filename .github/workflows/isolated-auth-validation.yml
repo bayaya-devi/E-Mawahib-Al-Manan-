@@ -51,7 +51,7 @@ jobs:
         run: |
           git fetch origin 02dc6527a438f1bf7f4c4a398e1b82643c0853f7 --depth=1
           mkdir -p /tmp/dar-attendance-baseline
-          git archive 02dc6527a438f1bf7f4c4a398e1b82643c0853f7 v3 | tar -x -C /tmp/dar-attendance-baseline --strip-components=1
+          git -C "$GITHUB_WORKSPACE" archive 02dc6527a438f1bf7f4c4a398e1b82643c0853f7 v3 | tar -x -C /tmp/dar-attendance-baseline --strip-components=1
           ln -s "$PWD/node_modules" /tmp/dar-attendance-baseline/node_modules
           # Same loopback-only CSP instrumentation for both builds; no production credential.
           cp next.config.ts /tmp/dar-attendance-baseline/next.config.ts

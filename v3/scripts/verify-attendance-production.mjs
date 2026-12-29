@@ -86,4 +86,4 @@ try {
     }
   }
 } finally { await browser.close(); }
-console.log(JSON.stringify({ buildSha: version.buildSha, deploymentId: version.deploymentId, productionWrites: false, results }));
+console.log(JSON.stringify({ buildSha: version.buildSha, deploymentId: version.deploymentId, businessDataWrites: false, ephemeralAuthSessionsRevoked: true, results }));
