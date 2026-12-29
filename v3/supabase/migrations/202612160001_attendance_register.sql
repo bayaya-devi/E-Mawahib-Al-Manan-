@@ -169,12 +169,14 @@ begin
     (public.is_administration() and public.can_access_student(target_student))
   ) then raise exception 'attendance_forbidden'; end if;
   return jsonb_build_object('total',(select count(*) from public.attendance_records a join public.course_sessions s on s.id=a.session_id
-    where a.student_id=target_student and a.status='absent' and s.attendance_validated_at is not null),
+    where a.student_id=target_student and a.status='absent'),
     'rows',(select coalesce(jsonb_agg(r),'[]') from (
-    select a.id,s.attendance_starts_at as start,s.attendance_ends_at as "end"
+    -- Legacy records were explicitly saved by the previous register. Preserve
+    -- their recorded session hours without inventing retrospective actual hours.
+    select a.id,coalesce(s.attendance_starts_at,s.starts_at) as start,coalesce(s.attendance_ends_at,s.ends_at) as "end"
     from public.attendance_records a join public.course_sessions s on s.id=a.session_id
-    where a.student_id=target_student and a.status='absent' and s.attendance_validated_at is not null
-    order by s.attendance_starts_at desc,a.id limit 10 offset ((page_number-1)::bigint*10)
+    where a.student_id=target_student and a.status='absent'
+    order by coalesce(s.attendance_starts_at,s.starts_at) desc,a.id limit 10 offset ((page_number-1)::bigint*10)
   ) r));
 end;
 $$;

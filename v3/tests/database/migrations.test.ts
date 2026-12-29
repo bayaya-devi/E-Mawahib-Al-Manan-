@@ -196,6 +196,16 @@ async function runAsDatabaseRole(role: "anon" | "service_role", sql: string) {
 }
 
 describe("V3 migrations and RLS", () => {
+  it("keeps previously recorded absences visible without rewriting historical session hours", async () => {
+    const session="40000000-0000-4000-8000-000000000096";
+    await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title,status)
+      values('${session}','${classes.first}','${users.teacherA}',now()-interval '2 days',now()-interval '2 days'+interval '1 hour','Historical register','completed');
+      insert into public.attendance_records(session_id,student_id,status,recorded_by) values('${session}','${users.studentA}','absent','${users.teacherA}');`);
+    const history=await asUser<{result:{total:number;rows:unknown[]}}>(users.studentA,`select public.get_student_absences('${users.studentA}',1) result`);
+    expect(history[0]?.result.total).toBe(1);expect(history[0]?.result.rows).toHaveLength(1);
+    expect((await database.query(`select attendance_validated_at from public.course_sessions where id='${session}'`)).rows[0]).toEqual({attendance_validated_at:null});
+    await database.exec(`delete from public.attendance_records where session_id='${session}'; delete from public.course_sessions where id='${session}'`);
+  });
   it("rejects corrections after actual session expiry using the database clock", async () => {
     const session="40000000-0000-4000-8000-000000000098";
     const timing=await database.query<{start:string;end:string}>(`select
