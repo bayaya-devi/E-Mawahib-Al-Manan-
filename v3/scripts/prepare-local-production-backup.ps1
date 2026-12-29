@@ -1,19 +1,27 @@
 param(
   [Parameter(Mandatory=$true)][string]$SupabaseCli,
   [Parameter(Mandatory=$true)][string]$PostgresBin,
-  [Parameter(Mandatory=$true)][string]$BackupRoot
+  [Parameter(Mandatory=$true)][string]$BackupRoot,
+  [switch]$ResumeDataExport
 )
 $ErrorActionPreference='Stop'
 $project='mdgofogpghlwesaduxrq'
 $resolved=[IO.Path]::GetFullPath($BackupRoot)
 if(-not $resolved.StartsWith('E:\DARALQURAN-SecureBackups\',[StringComparison]::OrdinalIgnoreCase)) {throw 'Backup must stay in the protected E: backup directory.'}
-if(Test-Path -LiteralPath $resolved){throw 'A new backup directory is required.'}
-New-Item -ItemType Directory -Path $resolved | Out-Null
+if((Test-Path -LiteralPath $resolved) -and -not $ResumeDataExport){throw 'A new backup directory is required.'}
+if($ResumeDataExport){
+  if(Get-ChildItem -LiteralPath $resolved -Filter '*.enc' -ErrorAction SilentlyContinue){throw 'Never overwrite an encrypted backup.'}
+  foreach($schema in @('public','private','auth','storage')){
+    $dump=Join-Path $resolved "work\$schema.dump"
+    if(-not (Test-Path -LiteralPath $dump) -or (Get-Item -LiteralPath $dump).Length -eq 0){throw 'Schema export must be complete before resuming data export.'}
+  }
+}
+New-Item -ItemType Directory -Path $resolved -Force | Out-Null
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
 & icacls.exe $resolved /inheritance:r /grant:r "${identity}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' | Out-Null
 if($LASTEXITCODE -ne 0){throw 'Unable to restrict backup directory permissions.'}
 $work=Join-Path $resolved 'work'
-New-Item -ItemType Directory -Path $work | Out-Null
+New-Item -ItemType Directory -Path $work -Force | Out-Null
 $names=@('PGHOST','PGPORT','PGUSER','PGPASSWORD','PGDATABASE','PGCONNECT_TIMEOUT','PGSSLMODE')
 $previous=@{}
 $exportRole='dar_export_'+[guid]::NewGuid().ToString('N').Substring(0,16)
@@ -21,7 +29,7 @@ $roleCreated=$false
 $roleSql=Join-Path $work '.export-role.tmp.sql'
 $rolePassword=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
 foreach($name in $names){$previous[$name]=[Environment]::GetEnvironmentVariable($name)}
-try {
+if(-not $ResumeDataExport){try {
   # The CLI obtains a temporary login; never print the generated environment.
   $dryRun=& $SupabaseCli db dump --project-ref $project --linked --schema public --dry-run 2>&1
   if($LASTEXITCODE -ne 0){throw 'Unable to obtain the authorized export connection.'}
@@ -57,7 +65,7 @@ try {
   $rolePassword=$null;$roleResult=$null;$sql=$null
   foreach($name in $names){[Environment]::SetEnvironmentVariable($name,$previous[$name])}
   $dryRun=$null
-}
+}}
 & (Join-Path $PSScriptRoot 'export-management-schema-data.ps1') -BackupRoot $resolved -ProjectRef $project -SupabaseCli $SupabaseCli -Schemas @('public','private','auth','storage')
 if(-not $?){throw 'Management data export failed.'}
 $keysFile=Join-Path $work '.storage-api-keys.tmp'

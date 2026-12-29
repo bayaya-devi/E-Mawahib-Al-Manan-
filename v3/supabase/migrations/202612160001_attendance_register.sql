@@ -96,6 +96,9 @@ $$;
 
 revoke all on function public.save_class_attendance(uuid,time,time,jsonb) from public,anon;
 grant execute on function public.save_class_attendance(uuid,time,time,jsonb) to authenticated;
+-- The retired guided-session writer has no current UI caller. Leaving it
+-- executable would bypass the full-roster and actual-window validation above.
+revoke execute on function public.teacher_save_attendance(uuid,jsonb) from authenticated;
 
 -- Guard legacy RPCs as well as direct writes once a register has been validated.
 create function public.guard_validated_attendance()

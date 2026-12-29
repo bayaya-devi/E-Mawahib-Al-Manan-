@@ -1108,13 +1108,19 @@ describe("V3 migrations and RLS", () => {
     const runId = started[0]?.run_id;
     expect(runId).toBeTruthy();
 
-    await runAsUser(
+    await expect(runAsUser(
       users.teacherA,
       `select public.teacher_save_attendance(
         '${runId}',
         '[{"student_id":"${users.studentA}","status":"late","minutes_late":7}]'::jsonb
       )`,
-    );
+    )).rejects.toThrow(/permission denied/);
+    // Preserve the legacy report contract with an inherited attendance fixture;
+    // authenticated callers must now use the transactional register exclusively.
+    await database.exec(`update public.teacher_session_students set attendance='late',minutes_late=7,attendance_recorded=true
+      where run_id='${runId}' and student_id='${users.studentA}';
+      insert into public.attendance_records(session_id,student_id,status,minutes_late,recorded_by)
+      values('${course}','${users.studentA}','late',7,'${users.teacherA}');`);
     await expect(
       runAsUser(
         users.teacherA,

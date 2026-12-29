@@ -37,9 +37,12 @@ function Get-JsonObject([string[]]$Lines) {
 }
 
 function Invoke-ManagementQuery([string]$Sql) {
-  $result = & $SupabaseCli db query --linked --project-ref $ProjectRef $Sql --output json 2>&1
-  if ($LASTEXITCODE -ne 0) { throw "Supabase management query failed." }
-  return Get-JsonObject @($result)
+  for($attempt=0;$attempt -lt 4;$attempt++){
+    $result = & $SupabaseCli db query --linked --project-ref $ProjectRef $Sql --output json 2>&1
+    if($LASTEXITCODE -eq 0){return Get-JsonObject @($result)}
+    if($attempt -lt 3){Start-Sleep -Seconds (5*($attempt+1))}
+  }
+  throw "Supabase management query failed after bounded retries. No backup was validated."
 }
 
 $schemaFilter = ($Schemas | ForEach-Object { "'$($_.Replace("'", "''"))'" }) -join ','
