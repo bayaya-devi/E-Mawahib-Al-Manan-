@@ -25,6 +25,7 @@ describe("read-only absence history",()=>{
     rpc.mockResolvedValue({data:{rows:[row],total:1},error:null});
     render(<AdminAbsenceDialog studentId="student-a" name="سعد" className="1A"/>);
     fireEvent.click(screen.getByRole("button",{name:"Voir les absences"}));await screen.findByText("Absent");
+    expect(screen.getByRole("dialog")).toHaveClass("absence-dialog");
     expect(screen.getAllByRole("columnheader").map(e=>e.textContent)).toEqual(["Date","Séance","Statut"]);
     fireEvent.click(screen.getByRole("button",{name:"Fermer"}));
     await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());

@@ -23,5 +23,5 @@ export function AbsenceHistory({studentId,french=false}:{studentId?:string;frenc
   </div>;
 }
 export function AdminAbsenceDialog({studentId,name,className}:{studentId:string;name:string;className?:string|null}){
-  return <Dialog title="Absences" closeLabel="Fermer" description={`${name}${className?` — ${className}`:""}`} trigger={<Button variant="quiet">Voir les absences</Button>}><AbsenceHistory studentId={studentId} french/></Dialog>;
+  return <Dialog title="Absences" className="absence-dialog" closeLabel="Fermer" description={`${name}${className?` — ${className}`:""}`} trigger={<Button variant="quiet">Voir les absences</Button>}><AbsenceHistory studentId={studentId} french/></Dialog>;
 }

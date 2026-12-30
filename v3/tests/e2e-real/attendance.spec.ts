@@ -112,8 +112,12 @@ test("real teacher register synchronizes student and administration without noti
     await direction.getByRole("listitem").filter({hasText:"Attendance student"}).getByRole("button",{name:"فتح الملف"}).click();
     await captureVariants(direction,info,"admin-real-student");
     await direction.getByRole("button",{name:"Voir les absences"}).click();await expect(direction.getByRole("cell",{name:"Absent",exact:true})).toBeVisible();
+    await expect(direction.locator(".absence-dialog")).toHaveCSS("z-index","110");
+    await expect(direction.locator(".absence-dialog")).toHaveCSS("direction","ltr");
+    await expect(direction.locator(".absence-dialog")).toHaveCSS("background-color",/^rgb\(/);
     await captureVariants(direction,info,"admin-real-absence");
     await direction.getByRole("button",{name:"Fermer"}).click();await expect(direction.getByRole("button",{name:"Voir les absences"})).toBeVisible();
+    await teacher.bringToFront();await teacher.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
     const toggleMs=await teacher.getByRole("button",{name:"حاضر",exact:true}).first().evaluate(async element=>{
       const started=performance.now();(element as HTMLButtonElement).click();
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));return performance.now()-started;
@@ -143,6 +147,6 @@ async function captureVariants(page:Page,info:TestInfo,name:string){
   for(const width of [320,1920]) for(const colorScheme of ["light","dark"] as const){
     await page.setViewportSize({width,height:900});await page.emulateMedia({colorScheme});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),{message:"Responsive layout must settle without horizontal overflow"}).toBe(true);
-    await page.screenshot({path:info.outputPath(`${name}-${width}-${colorScheme}.png`),fullPage:true});
+    await page.screenshot({path:info.outputPath(`${name}-${width}-${colorScheme}.png`),fullPage:true,animations:"disabled"});
   }
 }
