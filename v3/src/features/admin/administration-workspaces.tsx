@@ -25,6 +25,7 @@ import type { AdminCommandData, CommandPerson } from "./models";
 import { AccountDialog } from "./account-dialog";
 import { AccountStatusControls } from "./account-status-controls";
 import { filterAdminPeople } from "./people-filter";
+import { AdminAbsenceDialog } from "@/features/teacher/absence-history";
 
 export function AdminPeopleWorkspace({
   kind,
@@ -697,6 +698,7 @@ function PersonDialog({
         </Button>
         <PaymentDialog person={person} classes={data.classes} />
         <CredentialsDialog person={person} />
+        {person.role === "student" ? <AdminAbsenceDialog studentId={person.id} name={person.name} className={person.className}/> : null}
         <AccountStatusControls
           userId={person.id}
           schoolId={data.school?.id ?? null}

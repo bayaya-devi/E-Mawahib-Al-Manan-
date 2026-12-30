@@ -196,6 +196,126 @@ async function runAsDatabaseRole(role: "anon" | "service_role", sql: string) {
 }
 
 describe("V3 migrations and RLS", () => {
+  it("keeps distinct sessions, rejects shifted ambiguity and excludes archived students without losing history",async()=>{
+    const isolatedClass="20000000-0000-4000-8000-000000000088";
+    const previous="40000000-0000-4000-8000-000000000088";
+    const official="40000000-0000-4000-8000-000000000089";
+    await database.exec("begin");
+    async function denied(actor:string,sql:string){
+      await database.exec("savepoint attendance_denied");
+      let rejected=false;
+      try{await runAsUser(actor,sql);}catch{rejected=true;}
+      await database.exec("rollback to savepoint attendance_denied; release savepoint attendance_denied");
+      expect(rejected).toBe(true);
+    }
+    try{
+      await database.exec(`insert into public.classes(id,school_id,name,status) values('${isolatedClass}','${schools.first}','Isolated attendance','active');
+        insert into public.class_teacher_assignments(class_id,teacher_id,status) values('${isolatedClass}','${users.teacherA}','active');
+        insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+        values('${previous}','${isolatedClass}','${users.teacherA}',
+        date_trunc('day',now() at time zone 'Africa/Casablanca') at time zone 'Africa/Casablanca',
+        (date_trunc('day',now() at time zone 'Africa/Casablanca')+interval '1 second') at time zone 'Africa/Casablanca','Earlier official');`);
+      const times=await database.query<{start:string;end:string}>(`select ((clock_timestamp()-interval '1 minute') at time zone 'Africa/Casablanca')::time::text start,'23:59:59.999999'::text "end"`);
+      const {start,end}=times.rows[0]!;
+      const save=`select public.save_class_attendance('${isolatedClass}','${start}','${end}','[]')`;
+      await denied(users.teacherA,save);
+      expect((await database.query(`select id from public.course_sessions where class_id='${isolatedClass}'`)).rows).toHaveLength(1);
+      await database.exec(`update public.course_sessions set attendance_starts_at=starts_at,attendance_ends_at=ends_at,attendance_validated_at=ends_at where id='${previous}';
+        insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+        values('${official}','${isolatedClass}','${users.teacherA}',now()+interval '1 minute',now()+interval '30 minutes','Current official');`);
+      const original=(await database.query(`select starts_at,ends_at from public.course_sessions where id='${official}'`)).rows;
+      await runAsUser(users.teacherA,save);await runAsUser(users.teacherA,save);
+      expect((await database.query(`select id from public.course_sessions where class_id='${isolatedClass}'`)).rows).toHaveLength(2);
+      expect((await database.query(`select starts_at,ends_at from public.course_sessions where id='${official}'`)).rows).toEqual(original);
+      expect((await database.query(`select id from public.attendance_records where session_id='${official}'`)).rows).toHaveLength(0);
+      await denied(users.teacherA,`select public.save_class_attendance('${isolatedClass}','00:00','00:00:01','[]')`);
+
+      const history="40000000-0000-4000-8000-000000000090";
+      await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+        values('${history}','${classes.first}','${users.teacherA}',now()-interval '2 days',now()-interval '2 days'+interval '1 hour','Retained history');
+        insert into public.attendance_records(session_id,student_id,status,recorded_by) values('${history}','${users.studentA}','absent','${users.teacherA}');
+        update public.class_enrollments set status='withdrawn',ended_at=now() where class_id='${classes.first}' and student_id='${users.studentA}';`);
+      expect((await asUser<{result:{rows:unknown[]}}>(users.adminA,`select public.get_student_absences('${users.studentA}',1) result`))[0]?.result.rows).toHaveLength(1);
+      await database.exec(`update public.profiles set status='archived',archived_at=now() where id='${users.studentA}'`);
+      const register=await asUser<{result:{classes:{id:string;students:{id:string}[]}[]}}>(users.teacherA,"select public.get_attendance_register() result");
+      expect(register[0]?.result.classes.flatMap(c=>c.students.map(s=>s.id))).not.toContain(users.studentA);
+      await denied(users.teacherA,`select public.save_class_attendance('${classes.first}','${start}','${end}','[{"student_id":"${users.studentA}","present":false}]')`);
+      expect((await database.query(`select status from public.attendance_records where session_id='${history}'`)).rows).toEqual([{status:"absent"}]);
+    }finally{await database.exec("rollback");}
+  });
+  it("keeps previously recorded absences visible without rewriting historical session hours", async () => {
+    const session="40000000-0000-4000-8000-000000000096";
+    await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title,status)
+      values('${session}','${classes.first}','${users.teacherA}',now()-interval '2 days',now()-interval '2 days'+interval '1 hour','Historical register','completed');
+      insert into public.attendance_records(session_id,student_id,status,recorded_by) values('${session}','${users.studentA}','absent','${users.teacherA}');`);
+    const history=await asUser<{result:{total:number;rows:unknown[]}}>(users.studentA,`select public.get_student_absences('${users.studentA}',1) result`);
+    expect(history[0]?.result.total).toBe(1);expect(history[0]?.result.rows).toHaveLength(1);
+    expect((await database.query(`select attendance_validated_at from public.course_sessions where id='${session}'`)).rows[0]).toEqual({attendance_validated_at:null});
+    await database.exec(`delete from public.attendance_records where session_id='${session}'; delete from public.course_sessions where id='${session}'`);
+  });
+  it("rejects corrections after actual session expiry using the database clock", async () => {
+    const session="40000000-0000-4000-8000-000000000098";
+    const timing=await database.query<{start:string;end:string}>(`select
+      ((statement_timestamp()-interval '1 minute') at time zone 'Africa/Casablanca')::time::text start,
+      ((statement_timestamp()+interval '4 seconds') at time zone 'Africa/Casablanca')::time::text "end"`);
+    const {start,end}=timing.rows[0]!;
+    await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+      values('${session}','${classes.second}','${users.teacherB}',now()-interval '1 minute',now()+interval '4 seconds','Expiry test')`);
+    const save=`select public.save_class_attendance('${classes.second}','${start}','${end}',
+      '[{"student_id":"${users.studentB}","present":false}]')`;
+    await runAsUser(users.teacherB,save);
+    await new Promise(resolve=>setTimeout(resolve,4500));
+    await expect(runAsUser(users.teacherB,save)).rejects.toThrow(/attendance_window_closed/);
+    await database.query("select set_config('request.jwt.claim.sub', $1, false)",[users.teacherB]);
+    try {
+      await expect(database.exec(`update public.attendance_records set status='present' where session_id='${session}'`)).rejects.toThrow(/attendance_locked/);
+    } finally {await database.query("select set_config('request.jwt.claim.sub', '', false)");}
+    expect((await database.query(`select status from public.attendance_records where session_id='${session}'`)).rows).toEqual([{status:"absent"}]);
+    await database.exec(`delete from public.audit_logs where entity_id='${session}' and action='attendance.validated'`);
+  },20000);
+  it("saves an official register atomically, corrects absences and locks actual hours", async () => {
+    const session="40000000-0000-4000-8000-000000000099";
+    const times=await database.query<{start:string;end:string}>(`select '00:00'::text start,'23:59:59.999999'::text "end"`);
+    const {start,end}=times.rows[0]!;
+    await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+      values('${session}','${classes.first}','${users.teacherA}',
+      (date_trunc('day',now() at time zone 'Africa/Casablanca')) at time zone 'Africa/Casablanca',
+      (date_trunc('day',now() at time zone 'Africa/Casablanca')+interval '1 day') at time zone 'Africa/Casablanca','Test');`);
+    const save=(present:boolean)=>runAsUser(users.teacherA,`select public.save_class_attendance('${classes.first}','${start}','${end}',
+      '[{"student_id":"${users.studentA}","present":${present}}]'::jsonb)`);
+    const ambiguous="40000000-0000-4000-8000-000000000097";
+    await database.exec(`insert into public.course_sessions(id,class_id,teacher_id,starts_at,ends_at,title)
+      select '${ambiguous}',class_id,teacher_id,starts_at,ends_at,title from public.course_sessions where id='${session}'`);
+    await expect(save(false)).rejects.toThrow(/attendance_ambiguous/);
+    await database.exec(`delete from public.course_sessions where id='${ambiguous}'`);
+    await expect(runAsUser(users.teacherA,`select public.save_class_attendance('${classes.first}','${start}','${end}','[]')`)).rejects.toThrow(/attendance_invalid_roster/);
+    expect((await database.query(`select id from public.attendance_records where session_id='${session}'`)).rows).toHaveLength(0);
+    expect((await database.query(`select attendance_validated_at from public.course_sessions where id='${session}'`)).rows[0]).toEqual({attendance_validated_at:null});
+    await save(false);
+    expect((await database.query(`select id from public.notification_events where entity_id in
+      (select id from public.attendance_records where session_id='${session}')`)).rows).toHaveLength(0);
+    expect((await asUser<{result:{rows:unknown[]}}>(users.studentA,`select public.get_student_absences('${users.studentA}',1) result`))[0]?.result.rows).toHaveLength(1);
+    await save(true);
+    expect((await asUser<{result:{rows:unknown[]}}>(users.studentA,`select public.get_student_absences('${users.studentA}',1) result`))[0]?.result.rows).toHaveLength(0);
+    await save(true);
+    expect((await database.query(`select id from public.attendance_records where session_id='${session}'`)).rows).toHaveLength(1);
+    await expect(database.exec(`update public.course_sessions set attendance_ends_at=attendance_ends_at+interval '1 hour' where id='${session}'`)).rejects.toThrow(/attendance_locked/);
+    await expect(runAsUser(users.teacherA,`select public.save_class_attendance('${classes.first}','00:00:01','${end}','[]')`)).rejects.toThrow(/attendance_overlap/);
+    await expect(asUser(users.studentB,`select public.get_student_absences('${users.studentA}',1)`)).rejects.toThrow(/attendance_forbidden/);
+    await database.exec(`delete from public.audit_logs where entity_id='${session}' and action='attendance.validated'`);
+  });
+  it("refuses attendance submitted by students or administrators without creating records", async () => {
+    const before = await database.query("select count(*) from public.attendance_records");
+    for (const actor of [users.studentA, users.adminA, users.teacherB]) {
+      await expect(runAsUser(actor, `select public.save_class_attendance('${classes.first}', '00:00', '23:59', '[]'::jsonb)`)).rejects.toThrow(/attendance_forbidden/);
+    }
+    expect((await database.query("select count(*) from public.attendance_records")).rows).toEqual(before.rows);
+  });
+
+  it("rejects invalid attendance times atomically", async () => {
+    await expect(runAsUser(users.teacherA, `select public.save_class_attendance('${classes.first}', '23:00', '01:00', '[]'::jsonb)`)).rejects.toThrow(/attendance_window_closed/);
+  });
+
   it("persists a complete parent survey and exposes it only to the scoped administration", async () => {
     await runAsUser(users.studentA, "select public.submit_parent_feedback(array[9,8,10,7,9]::smallint[], 'متابعة جيدة')");
     const own = await asUser<{ scores: number[]; comment: string }>(users.studentA, "select scores,comment from public.parent_feedback order by created_at desc limit 1");
@@ -631,6 +751,7 @@ describe("V3 migrations and RLS", () => {
       "user_devices_own_read",
       "user_roles_select_administration",
       "user_roles_select_own",
+      "validated_attendance_read_limit",
       "validated_content_read",
       "verse_progress_read_scoped",
     ]);
@@ -1036,13 +1157,19 @@ describe("V3 migrations and RLS", () => {
     const runId = started[0]?.run_id;
     expect(runId).toBeTruthy();
 
-    await runAsUser(
+    await expect(runAsUser(
       users.teacherA,
       `select public.teacher_save_attendance(
         '${runId}',
         '[{"student_id":"${users.studentA}","status":"late","minutes_late":7}]'::jsonb
       )`,
-    );
+    )).rejects.toThrow(/permission denied/);
+    // Preserve the legacy report contract with an inherited attendance fixture;
+    // authenticated callers must now use the transactional register exclusively.
+    await database.exec(`update public.teacher_session_students set attendance='late',minutes_late=7,attendance_recorded=true
+      where run_id='${runId}' and student_id='${users.studentA}';
+      insert into public.attendance_records(session_id,student_id,status,minutes_late,recorded_by)
+      values('${course}','${users.studentA}','late',7,'${users.teacherA}');`);
     await expect(
       runAsUser(
         users.teacherA,

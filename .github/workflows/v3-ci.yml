@@ -20,6 +20,16 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_PUBLIC_APP_ENV: test
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: test-publishable-key-with-safe-length
+      SUPABASE_SERVICE_ROLE_KEY: test-service-role-key-with-safe-length
+      INTERACTION_HMAC_KEY: test-interaction-hmac-key-000000000000
+      AUTH_INTERNAL_EMAIL_DOMAIN: accounts.test.invalid
+      APP_BASE_URL: http://127.0.0.1:3001
+      PLAYWRIGHT_USE_BUILD: "1"
     defaults:
       run:
         working-directory: v3

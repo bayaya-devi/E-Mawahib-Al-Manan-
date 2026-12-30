@@ -14,6 +14,7 @@ export function Dialog({
   open,
   onOpenChange,
   closeLabel = "إغلاق",
+  className,
 }: {
   trigger: ReactNode;
   title: string;
@@ -22,6 +23,7 @@ export function Dialog({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   closeLabel?: string;
+  className?: string;
 }) {
   const rootProps = {
     ...(open === undefined ? {} : { open }),
@@ -33,7 +35,7 @@ export function Dialog({
       <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="ui-dialog-overlay" />
-        <DialogPrimitive.Content className="ui-dialog">
+        <DialogPrimitive.Content className={cn("ui-dialog",className)}>
           <DialogPrimitive.Title className="ui-dialog__title">{title}</DialogPrimitive.Title>
           {description ? (
             <DialogPrimitive.Description className="ui-dialog__description">

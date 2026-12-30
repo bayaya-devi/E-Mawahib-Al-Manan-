@@ -19,13 +19,8 @@ test("student and teacher directories expose real creation workflows", async ({
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     const trigger = page.getByRole("button", { name: button });
     const dialog = page.getByRole("dialog");
+    await page.waitForLoadState("networkidle");
     await trigger.click();
-    // The page is server-rendered before React wires the dialog trigger.
-    // A real second click must still open it after hydration completes.
-    if (!await dialog.isVisible()) {
-      await page.waitForTimeout(250);
-      await trigger.click();
-    }
     await expect(dialog).toBeVisible();
     await expect(page.getByLabel("Identifiant")).toBeVisible();
     await page.getByRole("button", { name: "إغلاق" }).click();

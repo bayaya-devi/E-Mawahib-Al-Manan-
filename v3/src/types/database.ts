@@ -1366,6 +1366,9 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      get_attendance_register: { Args: Record<never, never>; Returns: Json };
+      get_student_absences: { Args: { target_student?: string; page_number: number }; Returns: Json };
+      save_class_attendance: { Args: { target_class: string; start_time: string; end_time: string; rows: Json }; Returns: string };
       has_role: {
         Args: { required_role: DatabaseAppRole };
         Returns: boolean;
