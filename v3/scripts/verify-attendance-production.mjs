@@ -73,6 +73,7 @@ try {
         const history = checked(await client.rpc("get_student_absences", { page_number: 1 }), "Authenticated own history read");
         if (!Array.isArray(history.rows)) throw new Error("Invalid absence contract.");
       } else {
+        await page.waitForLoadState("networkidle");
         await page.getByRole("button", { name: "فتح الملف", exact: true }).first().click();
         await page.getByRole("button", { name: "Voir les absences", exact: true }).click();
         await page.getByRole("dialog").getByRole("heading", { name: "Absences", exact: true }).waitFor();
